@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>主构造函数与初始化契约</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch16">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第五部分 · 程序形态与扩展</div>
+    <h1>主构造函数与初始化契约</h1>
+    <div class="meta">C# 12 主构造函数详解 · 与 required/init/field 的联动 · DI 时代的标准姿势</div>
+  </div>
+
+  <p>"把参数存进字段"这件事，传统写法要写三遍：字段声明一遍、构造函数参数一遍、赋值一遍。C# 12 的主构造函数把它压成一遍。这个特性本身不难，难的是<b>它和 required、init、field、record 各自的边界</b>——本章把它们连成一张完整的初始化契约图。</p>
+
+  <h2 id="basic">语法：一行完成"收参数 → 存状态"</h2>
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">传统三重写</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public class OrderService
+{
+    private readonly IOrderRepo _repo;
+    private readonly ILogger&lt;OrderService&gt; _logger;
+    private readonly IClock _clock;
+
+    public OrderService(
+        IOrderRepo repo,
+        ILogger&lt;OrderService&gt; logger,
+        IClock clock)
+    {
+        _repo = repo;
+        _logger = logger;
+        _clock = clock;
+    }
+}</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">主构造函数（C# 12）</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public class OrderService(
+    IOrderRepo repo,
+    ILogger&lt;OrderService&gt; logger,
+    IClock clock)
+{
+    public async Task&lt;Order&gt; PlaceAsync(OrderDraft d, CancellationToken ct)
+        =&gt; await repo.AddAsync(d.ToOrder(clock.Now), ct);
+    // repo/logger/clock 在整个类型体可见
+}</code></pre>
+      </div>
+    </div>
+  </div>
+  <p>主构造函数不是语法糖出一个"隐式字段"就完事——它的精确语义分三种情况：</p>
+  <table>
+    <tr><th style="width:30%">宿主类型</th><th>主构造参数变成什么</th></tr>
+    <tr><td><code>record</code> / <code>record struct</code></td><td>自动生成同名<b>公共属性</b>（class record 是 init，struct record 是 set）——ch05 的主构造就是它</td></tr>
+    <tr><td>普通 <code>class</code>/<code>struct</code>，参数只用于初始化</td><td>作为<b>普通参数</b>参与初始化（字段初始化器、基类调用）；不生成任何成员</td></tr>
+    <tr><td>普通 class/struct，参数被方法体引用</td><td>编译器捕获为<b>私有字段</b>，并给出建议：显式声明字段（隐式捕获字段的名字和生命周期不直观，IDE 提示改写成 <code>private readonly IOrderRepo repo;</code> 之类）</td></tr>
+  </table>
+
+  <h2 id="base">继承、多构造与 struct 的特殊规则</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 基类调用：主构造参数直接传给基类主构造
+public class UserRepo(IOrderDb db) : RepoBase(db) { … }
+
+// 其他构造函数必须链回主构造（参数要能用）
+public class OrderService(IOrderRepo repo, IClock clock)
+{
+    private readonly IOrderRepo _repo = repo;      // 显式字段：推荐长期持有的依赖
+    public OrderService(IOrderRepo repo)
+        : this(repo, SystemClock.Instance) { … }   // 辅助构造必须 : this(...)
+}
+
+// struct：主构造参数用于字段初始化时，要求"所有字段都有定值"（确定性赋值）
+public readonly struct Meter(decimal start)
+{
+    public decimal Start { get; } = start;         // 全字段初始化，合法
+}</code></pre>
+  </div>
+
+  <h2 id="di">DI 时代：主构造函数的主场</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · ASP.NET Core 的三种宿主</span></div>
+<pre><code>// 服务
+public class PaymentGateway(HttpClient http, ILogger&lt;PaymentGateway&gt; log)
+{
+    public Task&lt;ChargeResult&gt; ChargeAsync(Money m, CancellationToken ct)
+        =&gt; http.PostAsJsonAsync("charges", m, ct);
+}
+
+// 控制器
+public class OrdersController(IOrderRepo repo) : ControllerBase
+{
+    [HttpGet("{id:int}")]
+    public async Task&lt;IResult&gt; Get(int id, CancellationToken ct)
+        =&gt; await repo.FindAsync(id, ct) is { } o ? Results.Ok(o) : Results.NotFound();
+}
+
+// Minimal API 直接参数注入（构造函数都不需要）
+app.MapGet("/orders/{id:int}", async (int id, IOrderRepo repo, CancellationToken ct) =&gt; …);</code></pre>
+  </div>
+  <p>现代 DI 容器约定<b>一个类型只声明一个公共构造函数</b>（多构造注入是 2010 年代容器战争的老故事，如今已基本退场）。这正好和主构造函数"单一构造"的形态匹配——<b>主构造函数就是 DI 时代的构造函数默认形态</b>。</p>
+
+  <h2 id="contract">初始化契约全家福：五件套怎么配合</h2>
+  <table>
+    <tr><th>机制</th><th>版本</th><th>解决什么</th><th>详见</th></tr>
+    <tr><td>自动属性初始化器</td><td>C# 6</td><td>声明即默认值</td><td><a href="ch12.html">ch12</a></td></tr>
+    <tr><td><code>init</code> 只读属性</td><td>C# 9</td><td>构造后不可改（对象初始化期可写）</td><td><a href="ch05.html">ch05</a></td></tr>
+    <tr><td><code>required</code> 必填</td><td>C# 11</td><td>强制调用方给值，漏了编译错误</td><td><a href="ch04.html">ch04</a></td></tr>
+    <tr><td><code>field</code> 关键字</td><td>C# 14</td><td>半自动属性：校验逻辑 + 免手写后备字段</td><td><a href="ch12.html">ch12</a></td></tr>
+    <tr><td><b>主构造函数</b></td><td>C# 12</td><td>构造参数一路直达类型体</td><td>本章</td></tr>
+  </table>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 组合使用示例</span></div>
+<pre><code>// required + 主构造：参数赋给 required 属性时需声明"本构造满足必填契约"
+public class AppConfig
+{
+    public required string ConnectionString { get; init; }
+    public required int Port { get; init; }
+
+    [SetsRequiredMembers]
+    public AppConfig(string cs, int port)
+    {
+        ConnectionString = cs;
+        Port = port;
+    }
+}
+
+// with 表达式天然满足 required（从原对象复制而来）
+var cfg2 = cfg with { Port = 5433 };
+
+// field 关键字 + 主构造参数：校验逻辑不丢
+public class Money(decimal amount)
+{
+    public decimal Amount
+    {
+        get;
+        set =&gt; field = amount &gt;= 0 ? value
+                    : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+}</code></pre>
+  </div>
+
+  <h2 id="pitfalls">四个高频坑</h2>
+  <ol>
+    <li><b>参数遮蔽</b>：主构造参数与类内字段/属性同名时，初始化器里引用的是<b>参数</b>而非成员——命名撞车会让赋值悄悄变成自赋值。团队规范建议：主构造参数用小写驼峰，字段用 <code>_camel</code> 前缀，物理隔离。</li>
+    <li><b>方法体引用参数</b>：在方法里用主构造参数会隐式生成捕获字段（见上表），<b>长生命周期依赖请显式声明 <code>private readonly</code> 字段</b>，让成员列表诚实地表达状态。</li>
+    <li><b>EF Core 实体慎用主构造</b>：EF 需要无参构造 + 可 set 属性来做物化；主构造实体要么配构造绑定配置，要么老老实实无参构造 + init。</li>
+    <li><b>record struct 的可变陷阱</b>：record struct 主构造生成的属性是 <code>set</code> 不是 <code>init</code>——要不可变请加 <code>readonly</code>（ch05）。</li>
+  </ol>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 什么时候别用主构造函数</div>
+    <p>① 构造逻辑复杂（多步校验、条件依赖装配）——初始化器里写不下就回归常规构造函数；② 参数超过 4 个——可读性开始下降，先考虑参数对象（record 配置类）；③ 需要测试替身/工厂重载多个构造语义的场景；④ 框架要求无参构造（序列化、ORM 物化）。除此之外，"参数直接进属性/字段"的一切场景都是它的主场。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 服务/控制器/Minimal API 一律主构造函数注入；② 长期持有的依赖显式 <code>private readonly</code> 字段，从主构造参数赋值；③ DTO 用 record 主构造（参数=属性）；④ 必填契约 required + init；⑤ 校验属性值用 field 关键字；⑥ 永远只有一个公共构造函数；⑦ 参数命名避开成员名，用 <code>_camel</code> 字段前缀防遮蔽。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

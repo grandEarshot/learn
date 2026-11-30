@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可空性三部曲：从 Nullable&lt;T&gt; 到可空引用类型</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch04">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第一部分 · 类型系统</div>
+    <h1>可空性三部曲：从 Nullable&lt;T&gt; 到可空引用类型</h1>
+    <div class="meta">对应原书第 4 章 + 第 17 章（空值条件运算符）+ 第 22 章（可空引用类型）</div>
+  </div>
+
+  <p>"空引用是十亿美元的错误"（Tony Hoare 的著名反思）。C# 花了十七年才把这句话修掉，过程分三部曲——把这三步分清楚，很多困惑（比如 <code>int?</code> 和 <code>string?</code> 是一回事吗）自然消失。</p>
+
+  <table>
+    <tr><th style="width:15%">阶段</th><th style="width:25%">解决什么</th><th>机制</th></tr>
+    <tr><td><b>2005<br>C# 2</b></td><td>值类型不能表达"没有值"</td><td><b>运行时</b>包装类型 <code>Nullable&lt;T&gt;</code>，语法糖 <code>T?</code>，有真实的 HasFlag/Value 成员与装箱规则</td></tr>
+    <tr><td><b>2015<br>C# 6</b></td><td>空引用使用起来太啰嗦</td><td><b>语法层</b>的空条件运算符 <code>?.</code>、空合并 <code>??</code>（工具人，不改变类型系统）</td></tr>
+    <tr><td><b>2019<br>C# 8</b></td><td>引用类型默认"假装非空"</td><td><b>编译期</b>可空性流分析：NRT（nullable reference types）+ <code>?.</code>/<code>??</code> 语义升级 + <code>required</code>（C# 11）</td></tr>
+  </table>
+
+  <h2 id="part1">第一部：Nullable&lt;T&gt;（值类型）</h2>
+  <p>问题：数据库字段可以是 NULL，但 C# 1 的 <code>int</code> 永远有一个值。C# 2 的解法是一个真实的运行时类型：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>int? age = null;                     // = Nullable&lt;int&gt;
+if (age.HasValue) Console.WriteLine(age.Value);
+
+// 演化：?. 与 ?? 让它好用起来（C# 6 起）
+int bonus = age ?? 0;                             // 空则给默认
+var group = person?.Manager?.Name ?? "（无上级）"; // 空传播链
+age ??= 18;                                       // C# 8：空则赋值
+
+// ?? 的另一妙用：null 时才评估右边（惰性）
+var logger = _logger ?? throw new InvalidOperationException("logger 未注入");</code></pre>
+  </div>
+  <div class="callout note">
+    <div class="co-title">💡 Nullable&lt;T&gt; 的三条隐藏规则</div>
+    <p>① 装箱时：HasValue 为 false 的 <code>int?</code> 装箱成<b>真正的 null 引用</b>（而不是装进盒子），这让 <code>(object)nullableInt == null</code> 成立；② <code>Nullable&lt;T&gt;</code> 只有当 T 是非可空值类型时合法（<code>int??</code> 非法）；③ 运算符被"提升"——<code>int? + int?</code> 结果只要有一边 null 就是 null。这三条全是<b>运行时</b>行为，与第三部的编译期分析完全不同层。</p>
+  </div>
+
+  <h2 id="part3">第三部：可空引用类型（NRT）——重点是"非空"</h2>
+  <p>引用类型的 null 问题直到 C# 8 才动刀，因为要兼容整个生态：不能把 <code>string</code> 突然改成不允许 null（会炸掉半个 .NET 世界）。所以设计是<b>默认关闭、逐项目开启</b>：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">XML · 项目文件（2026 年标配）</span></div>
+<pre><code>&lt;PropertyGroup&gt;
+  &lt;TargetFramework&gt;net10.0&lt;/TargetFramework&gt;
+  &lt;Nullable&gt;enable&lt;/Nullable&gt;    &lt;!-- 打开 NRT 流分析 --&gt;
+&lt;/PropertyGroup&gt;</code></pre>
+  </div>
+  <p>开启后，引用类型的含义被翻转：<code>string</code> = 非空字符串，<code>string?</code> = 可能为 null。编译器做<b>流分析</b>——追踪每个变量在每个执行点"是否已确认非空"：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 流分析示例</span></div>
+<pre><code>void Process(string? input)
+{
+    Console.WriteLine(input.Length);        // ⚠ CS8602：input 可能是 null
+    if (input is null) return;
+    Console.WriteLine(input.Length);        // ✅ 流分析确认：此处已判空
+}
+
+string name = GetFallback() ?? "anon";      // ✅ ?? 之后必然非空
+string? temp = Fetch();
+string sure = temp!;                        // ! 抑制警告（自己担责）—— 尽量别用</code></pre>
+  </div>
+
+  <h3 id="commonpit">四个最常见的困惑点</h3>
+  <ol>
+    <li><b>"我判空了为什么还报警告"</b>：判空的对象是<b>字段/属性</b>时无效——多线程或方法调用可能在两次读取之间改变它。解法：先赋给局部变量再判。</li>
+    <li><b>构造函数警告"未初始化"（CS8618）</b>：字段是 <code>string</code> 却没赋值。现代解法不是写 <code>= null!</code>，而是用 <code>required</code> <span class="vbadge">C# 11</span> 声明"调用方必须初始化"，或改为依赖注入构造时赋值。</li>
+    <li><b>泛型的 T?</code>：没有约束时 T? 没有明确含义。约束 <code>class</code> 时 T? 是"可空引用"；约束 <code>struct</code> 时是 Nullable&lt;T&gt;; 约束 <code>notnull</code> 时——都不能充分表达，所以 .NET 库大量采用 <code>where T : class, IEntity</code> 这类组合，或用 <code>[MaybeNull]</code>/<code>[NotNull]</code> 特性标注。</li>
+    <li><b>EF Core / JSON 反序列化</b>：数据从外部来，编译器看不见。用构造函数绑定、<code>[SetsRequiredMembers]</code>、或 EF 的 required 导航属性等机制衔接，不要靠 <code>!</code> 硬压。</li>
+  </ol>
+
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · required：构造完整性契约（C# 11）</span></div>
+<pre><code>public class Config
+{
+    public required string ConnectionString { get; init; }   // 必须在初始化时给值
+    public required int Port { get; init; }
+}
+
+var cfg = new Config { ConnectionString = "…", Port = 5432 }; // ✅
+var bad  = new Config { Port = 5432 };                        // ❌ 编译错误
+// 与 record、with、DI 的 ActivatorUtilities 等生态已打通</code></pre>
+  </div>
+
+  <h2 id="operators">空条件运算符的完整家族（C# 6 → 14）</h2>
+  <table>
+    <tr><th>写法</th><th>版本</th><th>作用</th></tr>
+    <tr><td><code>a?.B</code> / <code>a?.B()</code></td><td>C# 6</td><td>a 为 null 则整体为 null（不执行 B）</td></tr>
+    <tr><td><code>a?[0]</code></td><td>C# 6</td><td>集合版空条件</td></tr>
+    <tr><td><code>??</code> / <code>??=</code></td><td>C# 6 / 8</td><td>空合并 / 空合并赋值</td></tr>
+    <tr><td><code>x?.Y = v</code></td><td><span class="vbadge">C# 14</span></td><td>空条件赋值终于补上：<code>point?.X = 10</code> 合法（point 为 null 则整个赋值被跳过）</td></tr>
+  </table>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ NRT 的取舍</div>
+    <p><b>收益</b>：把 NullReferenceException 从运行时搬进编译期，API 契约写在签名里。<b>代价</b>：老项目开启需要清理工作（ warning 洪流）；<code>!</code> 和特性标注会被滥用成"合法的撒谎"；互操作边界（P/Invoke、反射创建）编译器看不见。<b>建议</b>：新代码一律 enable；老代码按程序集渐进开启，从模型层（定义契约的地方）开始，而不是从入口层。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 项目一律 <code>&lt;Nullable&gt;enable&lt;/Nullable&gt;</code>，把警告当错误对待（CI 里 <code>TreatWarningsAsErrors</code>）；② API 返回"可能没有"用 <code>T?</code> 而不是抛异常或返回哨兵值；③ <code>is null</code> / <code>is not null</code> 取代 <code>== null</code>（配合模式匹配，且不受重载运算符干扰）；④ 尽量消灭 <code>!</code>：能用 required、能重构成"先取局部再判空"就不要用；⑤ <code>??</code> 链超过两层时考虑抽方法，别写出五行合并的"可读性黑洞"。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

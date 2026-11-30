@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ref 家族与高性能写法</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch14">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第四部分 · 语法革命</div>
+    <h1>ref 家族与高性能写法</h1>
+    <div class="meta">对应原书第 20 章（ref return / ref local）· 延伸至 Span&lt;T&gt; 全家桶与 .NET 9/10 新进展</div>
+  </div>
+
+  <p>原书讲 ref return 时，很多读者觉得"这有什么用"——因为它脱离了 Span 讲。<b>ref 特性族的真实归宿就是 Span&lt;T&gt;</b>：不复制数据地"指向"内存片段。本章按"ref 语法 → Span 生态 → 池化 → 现代收编"的顺序讲，并给出业务代码的取舍边界。</p>
+
+  <h2 id="ref-syntax">ref 语法族：按引用传递与返回</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// ref 参数：能把修改带回调用方（C# 1 就有，但 C# 7.2 补齐了语义）
+void Bump(ref int x) =&gt; x++;
+
+// in 参数（C# 7.2）：只读引用——大 struct 传参不复制
+decimal Total(in Money m) =&gt; m.Amount * m.Rate;
+
+// ref return + ref local（C# 7）：返回"位置的别名"，改它就是改原处
+static ref int Find(int[] data, int target)
+{
+    for (int i = 0; i &lt; data.Length; i++)
+        if (data[i] == target) return ref data[i];   // 返回引用而非副本
+    throw new InvalidOperationException();
+}
+
+int[] nums = [10, 20, 30];
+ref int slot = ref Find(nums, 20);
+slot = 99;                        // 直接改原数组元素
+Console.WriteLine(nums[1]);       // 99</code></pre>
+  </div>
+
+  <h2 id="span">Span&lt;T&gt;：内存的"切片视图"</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// Span 是"指向一段连续内存的窗口"，不拥有内存、不分配内存
+Span&lt;char&gt; slice = text.AsSpan(7, 5);        // 指向 text 的 7..12，零拷贝
+Span&lt;byte&gt; stackBuf = stackalloc byte[256];  // 栈上缓冲区，方法结束自动回收
+
+// 切片语法（C# 8 的 ^ 与 .. 全面配套）：
+var head = data[..3];       // 前 3 个
+var tail = data[^2..];      // 后 2 个
+var mid  = data[2..^2];
+
+// 解析场景：传统 Substring vs Span
+int idx = text.IndexOf(':');
+var key = text.AsSpan(0, idx);        // 不创建新字符串
+// 需要 string 时才 ToString()（此时才分配）</code></pre>
+  </div>
+  <table>
+    <tr><th>类型</th><th>内存位置</th><th>限制</th><th>用途</th></tr>
+    <tr><td><code>Span&lt;T&gt;</code></td><td>栈（ref struct）</td><td>只能栈上；不能存字段、不能跨 await</td><td>同步解析/改写</td></tr>
+    <tr><td><code>ReadOnlySpan&lt;T&gt;</code></td><td>栈</td><td>同上，只读</td><td>解析输入参数的标准形态</td></tr>
+    <tr><td><code>Memory&lt;T&gt;</code></td><td>可堆</td><td>可存字段、可跨 await</td><td>异步缓冲区</td></tr>
+    <tr><td><code>ReadOnlyMemory&lt;T&gt;</code></td><td>可堆</td><td>只读</td><td>异步 API 的只读切片</td></tr>
+  </table>
+  <div class="callout note">
+    <div class="co-title">💡 Span 为什么"不能跨 await"</div>
+    <p>Span 指向的栈内存会随方法帧销毁，而 await 之后你可能已经在别的线程上。所以 Span 被设计为 <b>ref struct</b>（只能在栈上），编译器强制检查所有"逃逸出栈"的用法。跨异步场景的答案是 Memory&lt;T&gt; + <code>memory.Slice</code>，在 await 边界处显式物化。</p>
+  </div>
+
+  <h2 id="pool">池化：分配贵就复用</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// ArrayPool：借了要还
+var rented = ArrayPool&lt;byte&gt;.Shared.Rent(4096);      // 可能比 4096 大
+try
+{
+    int n = await stream.ReadAsync(rented.AsMemory(0, 4096), ct);
+    Process(rented.AsSpan(0, n));
+}
+finally
+{
+    ArrayPool&lt;byte&gt;.Shared.Return(rented);
+}
+
+// ObjectPool / MemoryPool 同思想。真正的现代默认：能用 Span 就不用池——
+// 栈分配连"借还"都省了。</code></pre>
+  </div>
+
+  <h2 id="modern-adoptions">新版本的"收编"动作</h2>
+  <ul>
+    <li><b>C# 13 · params Collections</b>：<code>void Log(params ReadOnlySpan&lt;string&gt; parts)</code> 合法了——params 不再局限于数组，Span 版无堆分配。</li>
+    <li><b>C# 13/14 · 一等 Span 支持</b>：Span/ReadOnlySpan 在泛型里成为一等公民（允许作为类型参数，配合 ref struct 约束），集合表达式 <code>[1,2,3]</code> 可直接流向 Span。原来"泛型 API 写不了 Span 重载"的堵点打通。</li>
+    <li><b>C# 12 · 内联数组</b>：<code>[InlineArray(256)]</code> struct——固定长度缓冲区的官方语法，替代 unsafe fixed。</li>
+    <li><b>.NET 8+ · Slices of StringBuilder</b>：<code>string.Create</code>、<code>SearchValues</code> 等围绕 Span 的新 API 持续增加；<code>SearchValues&lt;char&gt;</code> 让"找一组字符"提速数倍。</li>
+  </ul>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 业务代码需要在乎这些吗——一条分级线</div>
+    <p><b>默认不理</b>：CRUD、API 处理、报表——LINQ 与 string/record 的开销在瓶颈之外，可读性优先。<b>注意一次</b>：循环里拼接字符串（改 StringBuilder）、大集合频繁复制（AsSpan 切片）、高频序列化（源生成器 + Utf8）。<b>必须在乎</b>：解析器/协议编解码、每秒百万级调用、GC 轨迹图上有明显分配尖峰——这时 Span/ArrayPool 是教科书答案。<b>铁律</b>：先测量（BenchmarkDotNet + 分配计数），再优化；Span 写法偶尔更绕，没有热点的"优化"是负资产。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 接收字符串/集合的内部方法，参数可用 ReadOnlySpan/ReadOnlyMemory（注意生命周期规则）；② 切片用 AsSpan + [..] 语法，避免 Substring 链；③ 大缓冲走 ArrayPool 或 stackalloc（限制在 ~1KB 级）；④ params 优先声明为 ReadOnlySpan；⑤ 写高性能解析前先跑 BenchmarkDotNet 确认热点；⑥ 字段持有切片一律 Memory&lt;T&gt;（Span 存不了）。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

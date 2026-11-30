@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>async/await 实战</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch10">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第三部分 · 动态与异步</div>
+    <h1>async/await 实战</h1>
+    <div class="meta">对应原书第 13 章（async/await 用法）· 延伸至 ValueTask、取消与并发编排</div>
+  </div>
+
+  <p>async/await 是 C# 5 的战略级特性。这一章讲<b>用得对</b>：三代异步模型的更替、TAP 签名规范、取消与超时、并发编排，以及 ValueTask 这个 2017 年后必须知道的新成员。原理（编译器干了什么）放到 ch11。</p>
+
+  <h2 id="history">三代异步模型：为什么必须等来 async</h2>
+  <table>
+    <tr><th style="width:18%">模型</th><th style="width:34%">形态</th><th>致命伤</th></tr>
+    <tr><td>APM（2002）</td><td><code>BeginX/EndX</code> 成对方法</td><td>回调嵌套，控制流被打碎，异常处理麻烦</td></tr>
+    <tr><td>EAP（2005）</td><td><code>XAsync</code> 方法 + Completed 事件</td><td>事件与状态交错，取消和错误传播混乱</td></tr>
+    <tr><td><b>TAP（2012 起）</b></td><td>返回 <code>Task</code>/<code>Task&lt;T&gt;</code>，配 <b>async/await</b></td><td>——控制流恢复为顺序书写，异常走 try/catch，取消用统一 token</td></tr>
+  </table>
+
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">回调地狱（APM 风格续接三次 I/O）</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>stream.BeginRead(buf, 0, len, r1 =&gt;
+{
+    stream.EndRead(r1);
+    http.BeginGetResponse(r2 =&gt;
+    {
+        // 嵌套继续……
+        // 异常？取消？超时？
+        // 每层都要手动处理
+    }, null);
+}, null);</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">async/await：顺序代码的样子</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>int read = await stream.ReadAsync(buf, ct);
+var resp = await http.GetAsync(url, ct);
+var body = await resp.Content.ReadAsStringAsync(ct);
+// 顺序表达；try/catch 正常包裹；
+// ct 一路传递；编译器处理一切跳转</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <h2 id="rules">TAP 签名规范（2026 年仍一字不变）</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// ① 方法名 Async 后缀；② 返回 Task/Task&lt;T&gt;；③ 接收 CancellationToken（默认参数）
+public async Task&lt;Order&gt; GetOrderAsync(int id, CancellationToken ct = default)
+{
+    var entity = await db.Orders.FindAsync([id], ct);
+    ArgumentNullException.ThrowIfNull(entity);       // 立即校验放 await 之前
+    return entity;
+}
+
+// 纯 CPU 计算 ≠ 异步：别写 async Task&lt;int&gt; ComputeAsync() =&gt; 1+2;
+// 该场景返回 Task.FromResult(1 + 2) 或干脆同步方法，让调用方决定</code></pre>
+  </div>
+
+  <h2 id="sync">同步阻塞：死锁与"假异步"</h2>
+  <div class="callout warn">
+    <div class="co-title">🚨 async/await 第一大坑：混合同步/异步上下文</div>
+    <p><code>.Result</code>、<code>.Wait()</code>、<code>GetAwaiter().GetResult()</code> 在有同步上下文的环境（经典 ASP.NET、WinForms/WPF UI 线程）会<b>死锁</b>：上下文线程阻塞着等 Task，而 await 的续接又要回到这个已被占住的上下文。解法只有一条：调用链上<b>一路 async 到顶</b>。库代码无条件用 <code>ConfigureAwait(false)</code>（ch11 详解）；万不得已要同步调用异步代码（如 Main 之外），用专门的桥接（如 <code>Task.Run(...).GetAwaiter().GetResult()</code>）并明确注释。</p>
+  </div>
+
+  <h2 id="cancel">取消与超时：一等公民的两种写法</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 超时用链接 token（.NET 8 起 CancellationTokenSource 有内建超时构造）
+using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+var data = await FetchAsync(url, linked.Token);
+
+// 更简单：CancellationTokenSource(TimeSpan) 构造 (.NET 8+)
+using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+var data = await FetchAsync(url, cts.Token);   // 超时抛 TaskCanceledException
+
+// 并发组超时：Task.WhenAll + WaitAsync (.NET 6+)
+var results = await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(3));</code></pre>
+  </div>
+  <p>铁则：<b>自己写异步 API 就要收 token 并传给每一次 await</b>；消费方永远有权取消；"没有 ct 参数"的 async API 在 2026 年的 code review 里应该被要求补上。</p>
+
+  <h2 id="compose">并发编排：WhenAll / WhenAny / Channel</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 并发执行一组任务（全部完成）
+var (user, orders, credits) = (
+    await GetUserAsync(id, ct),
+    await GetOrdersAsync(id, ct),        // 顺序 await 是串行！想并发必须先启动任务
+    await GetCreditAsync(id, ct));       // 上面的写法其实是三次串行等待
+
+// 正确的并发写法：
+var userTask  = GetUserAsync(id, ct);
+var orderTask = GetOrdersAsync(id, ct);
+var creditTask= GetCreditAsync(id, ct);
+await Task.WhenAll(userTask, orderTask, creditTask);
+var user = userTask.Result;              // WhenAll 完成后取 Result 安全
+
+// 竞速：任一完成即返回（多源查询取最快）
+var fastest = await Task.WhenAny(sourceA, sourceB).Unwrap();
+
+// 限流并发：Parallel.ForEachAsync (.NET 6+) 是最佳默认
+await Parallel.ForEachAsync(urls,
+    new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = ct },
+    async (url, token) =&gt; await ProbeAsync(url, token));
+
+// 生产-消费背压：Channel&lt;T&gt;（System.Threading.Channels）
+var channel = Channel.CreateBounded&lt;WorkItem&gt;(100);      // 有界队列
+await channel.Writer.WriteAsync(item, ct);               // 满则等待
+await foreach (var w in channel.Reader.ReadAllAsync(ct)) // 消费端
+    await HandleAsync(w, ct);</code></pre>
+  </div>
+
+  <h2 id="valuetask">ValueTask&lt;T&gt;：高频路径的省分配选项</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>private CacheEntry? _cached;
+public ValueTask&lt;Entry&gt; GetAsync(string key)
+{
+    var hit = _cached;
+    if (hit is not null)
+        return new ValueTask&lt;Entry&gt;(hit);      // 缓存命中：零分配直接返回
+    return new ValueTask&lt;Entry&gt;(LoadAsync(key, default));   // 未命中：包一层真任务
+}
+// 代价与规则：ValueTask 只能 await 一次（不能 WhenAll、不能并发等待）；
+// 不确定就用 Task —— 它是"正确性优先"的无脑安全选项</code></pre>
+  </div>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 取舍清单</div>
+    <p><b>Task vs ValueTask</b>：公共 API 默认 Task；只有"热点 + 常见同步完成"且使用者单一时用 ValueTask。<b>async 方法 always sync-fast?</b> async 有状态机开销，极高频同步返回场景可用"同步快路径 + 异步慢路径"双 API 模式。<b>IO vs CPU</b>：IO 用真异步；CPU 密集用 <code>Task.Run</code>（服务端慎用，线程池被占满会拖垮整体吞吐）。<b>fire-and-forget</b>：直接丢弃 Task 会吞异常——要么保留引用观察异常，要么用后台队列（Channel）托管。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 全链路 async，禁 .Result/.Wait()；库层 ConfigureAwait(false)；② 每个 async API 带 ct 并传递到每次 await；③ 并发先启动任务再统一 await，顺序 await ≠ 并发；④ 超时用 CTS(TimeSpan) / WaitAsync；⑤ 生产消费/背压用 Channel；⑥ 批量并发 IO 用 Parallel.ForEachAsync 限流；⑦ 异常从 Task 里逃出来才算处理过——未观察异常要监控。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

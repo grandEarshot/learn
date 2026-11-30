@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>泛型：从 C# 2 到泛型数学</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch03">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第一部分 · 类型系统</div>
+    <h1>泛型：从 C# 2 到泛型数学</h1>
+    <div class="meta">对应原书第 3 章 · 延伸至 C# 4 协变逆变与 C# 11 泛型数学</div>
+  </div>
+
+  <p>泛型是 C# 2 的头号特性，也是原书着墨最多的一章。它难懂通常不是因为"怎么用"，而是因为<b>约束和型变是用抽象规则描述的</b>。本章换一种讲法：先看没有泛型的世界有多惨，再一个个解决痛点，最后自然推导出协变逆变。</p>
+
+  <h2 id="pre">没有泛型的世界</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 1 的集合</span></div>
+<pre><code>ArrayList list = new ArrayList();
+list.Add("hello");
+list.Add(42);                    // 编译器不拦：塞什么都行
+string s = (string)list[1];      // 运行时炸：InvalidCastException
+// 而且每个值类型元素都要装箱（ch02）</code></pre>
+  </div>
+  <p>C# 1 的容器本质是 <code>object[]</code>。三个问题：编译器不检查元素类型；读出来要强转；值类型装箱。Java 选择了"类型擦除"（编译后消失），C# 选择<b>运行时真泛型</b>：<code>List&lt;int&gt;</code> 在运行时是真实存在的类型，每个具体化版本有独立的 JIT 代码——<b>类型安全且不装箱</b>。这个决定在二十年后还在发红利（ch14 的 Span、ch03 末尾的泛型数学全都依赖它）。</p>
+
+  <h2 id="basic">泛型类型与泛型方法</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 泛型类型
+public class Repository&lt;T&gt; where T : class
+{
+    private readonly List&lt;T&gt; _items = new();
+    public void Add(T item) =&gt; _items.Add(item);
+    public T? Find(Predicate&lt;T&gt; match) =&gt; _items.Find(match); // T? 见 ch04
+}
+
+// 泛型方法 —— 类型参数常被推断，无需手写
+public static T? FirstOrNull&lt;T&gt;(this IEnumerable&lt;T&gt; source, Func&lt;T, bool&gt; predicate)
+{
+    foreach (var item in source)
+        if (predicate(item)) return item;
+    return default;
+}
+
+var hit = users.FirstOrNull(u =&gt; u.Age &gt; 18);  // T 自动推断为 User</code></pre>
+  </div>
+
+  <h2 id="constraints">约束：给 T 立规矩</h2>
+  <p>没有约束，T 只能做 <code>object</code> 能做的事。约束是"我承诺 T 至少能做到这些"，换来编译器允许你直接调用这些能力：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 约束全家福</span></div>
+<pre><code>public class Repo&lt;TEntity, TId&gt;
+    where TEntity : class, IEntity&lt;TId&gt;, new()   // 引用类型 + 实现接口 + 可无参构造
+    where TId : IEquatable&lt;TId&gt;                  // 可比较
+{
+    public TEntity Create() =&gt; new TEntity();    // 依赖 new() 约束
+}
+
+public T Max&lt;T&gt;(T a, T b) where T : IComparable&lt;T&gt;
+    =&gt; a.CompareTo(b) &gt;= 0 ? a : b;              // 依赖接口约束</code></pre>
+  </div>
+  <table>
+    <tr><th>约束</th><th>承诺</th><th>现代备注</th></tr>
+    <tr><td><code>where T : class / struct</code></td><td>引用/值类型</td><td>struct 约束意味着"不可能为 null"，常用于性能 API</td></tr>
+    <tr><td><code>where T : SomeBase, ISome</code></td><td>继承/实现</td><td>可叠加，顺序随意</td></tr>
+    <tr><td><code>where T : new()</code></td><td>可无参构造</td><td>C# 12 之后常被<b>工厂委托</b> <code>Func&lt;T&gt;</code> 参数替代</td></tr>
+    <tr><td><code>where T : U</code></td><td>T 可转成另一类型参数</td><td>少用但偶尔妙（构建通用转换器）</td></tr>
+    <tr><td><code>where T : notnull</code></td><td>非空</td><td>可空性体系的一部分（ch04）</td></tr>
+    <tr><td><code>where T : INumber&lt;T&gt;</code></td><td>支持算术</td><td><span class="vbadge">C# 11</span> 泛型数学，见下文</td></tr>
+  </table>
+
+  <h2 id="variance">协变与逆变：三个反例讲透</h2>
+  <p>型变（variance）描述的是<b>泛型接口/委托</b>之间"哪个能赋给哪个"。C# 4 给接口和委托加上了 <code>out</code>（协变）/ <code>in</code>（逆变）。规则记成一句话：</p>
+  <p><b>out = 只产出 T 的位置（返回值）→ 允许"更派生"；in = 只消费 T 的位置（参数）→ 允许"更基类"。</b></p>
+
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 为什么必须有方向限制</span></div>
+<pre><code>// ❌ 假如 class 允许协变，下面代码编译通过但必崩：
+List&lt;Cat&gt; cats = new();
+List&lt;Animal&gt; animals = cats;      // 假想的协变赋值
+animals.Add(new Dog());           // animals 是 List&lt;Animal&gt;，可以加 Dog
+foreach (Cat c in cats) …         // 炸了：猫列表里混进了狗
+
+// ✅ 但 IEnumerable&lt;T&gt; 只"吐出"T，永远不往里塞，所以可以安全协变：
+IEnumerable&lt;Cat&gt; cats2 = new();
+IEnumerable&lt;Animal&gt; animals2 = cats2;   // C# 4 起，out T 协变，合法
+
+// ✅ 反过来，Action&lt;in T&gt; 只"吃"T：
+Action&lt;Animal&gt; feed = a =&gt; a.Eat();
+Action&lt;Cat&gt; feedCat = feed;             // in T 逆变：能喂动物就能喂猫，合法</code></pre>
+  </div>
+
+  <div class="callout note">
+    <div class="co-title">💡 一句话总结</div>
+    <p>生产者可协变（<code>out</code>），消费者可逆变（<code>in</code>）；能出现在"入参"位置的类型参数不能协变，能出现在"返回值"位置的类型参数不能逆变。类（class/struct）永远不型变，只有接口和委托可以声明。</p>
+  </div>
+
+  <h2 id="math">泛型数学：约束体系的终极形态 <span class="vbadge">C# 11</span></h2>
+  <p>C# 2 到 C# 10，约束都只能表达"有什么类型/接口"。泛型数学引入了 <b>静态抽象接口成员</b>——接口不仅能约束"实例能做什么"，还能约束"类型本身有什么静态成员"。于是算术运算第一次可以在泛型里表达：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 11+</span></div>
+<pre><code>public static T Sum&lt;T&gt;(IEnumerable&lt;T&gt; source) where T : INumber&lt;T&gt;
+{
+    var acc = T.Zero;                 // 静态成员经类型参数调用
+    foreach (var x in source) acc += x;
+    return acc;
+}
+Sum&lt;int&gt;(new[] { 1, 2, 3 });      // 6
+Sum&lt;decimal&gt;(...);                 // 同一份泛型代码，零装箱，无分支开销</code></pre>
+  </div>
+  <p>它的底层机制：<b>运行时为每个值类型实参 JIT 出专用代码，运算符直接内联</b>——这在"擦除式泛型"的 Java 里根本做不到，是当年选择"真泛型"存下的一笔长线投资。</p>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 泛型的取舍</div>
+    <p><b>该用</b>：容器、可复用算法、仓储/服务基类约束实体类型。<b>慎用</b>：为"未来可能的复用"提前泛型化（YAGNI）；约束堆到 3 个以上、类型参数超过 2 个时，先问是不是该回到普通类 + 接口；泛型类里写静态字段要警醒——<b>每个封闭类型一份</b>（List&lt;int&gt; 的静态字段和 List&lt;string&gt; 的不共享），这既是坑也是某些框架的设计基础。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 能推断类型参数就不手写；② 业务代码首选"消费具体接口"（IEnumerable、IComparable），而不是自造泛型抽象；③ 接口设计者显式声明 out/in——不声明等于放弃了所有下游的型变便利；④ 数值算法用 INumber&lt;T&gt; 家族；⑤ 需要无参构造时，权衡 <code>new()</code> 约束 vs <code>Func&lt;T&gt;</code> 工厂（后者能走 DI、能传参，更现代）。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

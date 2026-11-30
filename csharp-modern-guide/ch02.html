@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>类型系统基石：值类型、引用类型与装箱</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch02">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第一部分 · 类型系统</div>
+    <h1>类型系统基石：值类型、引用类型与装箱</h1>
+    <div class="meta">对应原书第 2 章铺垫内容 · 后续所有章节的地基</div>
+  </div>
+
+  <p>原书花了一整章铺垫 C# 1 的世界，因为后面所有特性都要"长"在这块地基上。这一章用 2026 年的方式把地基讲透——这些概念今天依然一字不差地成立，而且越新的特性（record struct、Span、泛型数学）越依赖它。</p>
+
+  <h2 id="two-kinds">两种类型，一种心智模型</h2>
+  <p>C# 类型分两族，区别只有一个：<b>变量里装的是"值本身"，还是"值的引用"。</b></p>
+  <ul>
+    <li><b>值类型</b>（struct、enum、基础数字类型、bool、char）：变量就是内存里那块数据本身。赋值 = 复制整块数据。</li>
+    <li><b>引用类型</b>（class、interface、delegate、record class、数组、string）：变量里装的是指向堆上对象的"把手"。赋值 = 复制把手，指向同一个对象。</li>
+  </ul>
+
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">值类型：赋值是拷贝</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>var p1 = new Point(1, 2);   // struct
+var p2 = p1;                // 完整复制一份
+p2.X = 99;
+Console.WriteLine(p1.X);    // 1 —— p1 不受影响
+Console.WriteLine(p2.X);    // 99</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">引用类型：赋值是共享把手</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>var c1 = new Counter();     // class
+var c2 = c1;                // 两个变量指向同一对象
+c2.Increment();
+Console.WriteLine(c1.Count);// 1 —— c1 "看到"了变化</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout warn">
+    <div class="co-title">🚨 常见误区："值类型在栈上"</div>
+    <p>教科书爱说"值类型在栈、引用类型在堆"，这不准确。真正的规则是：<b>值类型的数据存在"它所属的容器"里</b>——局部变量多半在栈，但字段跟着宿主对象走（宿主是 class 就在堆上），数组元素跟着数组走，被 lambda 捕获后跟着闭包对象走。正确的直觉不是"栈 vs 堆"，而是"拷贝语义 vs 共享语义"。</p>
+  </div>
+
+  <h2 id="boxing">装箱：两种世界之间的搬运工</h2>
+  <p>当一个值类型需要变成 object 或接口引用时，运行时会在堆上分配一个盒子，把数据复制进去——这就是<b>装箱</b>。反过来取出是<b>拆箱</b>，需要显式转换且要做类型校验。</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 装箱的三种常见姿势</span></div>
+<pre><code>int n = 42;
+object o = n;              // 1) 显式转 object —— 装箱
+IComparable c = n;         // 2) 转接口 —— 装箱（最隐蔽！）
+var list = new ArrayList();
+list.Add(n);               // 3) 非泛型容器塞值类型 —— 每个元素都装箱
+
+int back = (int)o;         // 拆箱：运行时校验，失败抛 InvalidCastException</code></pre>
+  </div>
+  <p>装箱不是语法问题，是<b>内存分配问题</b>：每装一次就多一次堆分配、多一个 GC 压力源。这也是 C# 2 泛型存在的第一动机——泛型集合让值类型元素<b>不装箱</b>就能存进容器（见 ch03）。</p>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 现代视角：装箱什么时候需要在乎</div>
+    <p>业务代码里一年装箱几次，无所谓；但三种情况要警惕：① 值类型实现接口后<b>通过接口引用使用</b>（foreach 的枚举器、日志参数）；② 热路径上调用 <code>Enum.HasFlag</code>、旧式 <code>string.Format</code> 塞值类型；③ 自定义 struct 频繁转 object。解法按年代排列：泛型容器（2005）→ <code>is</code> 模式匹配（2017，避免强转）→ <code>Format</code>/插值走 <code>DefaultInterpolatedStringHandler</code>（.NET 6 起自动优化）。</p>
+  </div>
+
+  <h2 id="equals">相等性：一写就错的 GetHashCode</h2>
+  <p>相等性是原书扉页开的玩笑（实现 <code>Equals</code> 和 <code>GetHashCode</code> 比想象中难），也是面试常青树。规则其实只有三条：</p>
+  <ol>
+    <li><code>==</code> 默认：引用类型比较<b>引用</b>（string 是唯一重载成"比内容"的内建类）；值类型没重载的话用反射比较每个字段——<b>又慢又易错</b>，自定义 struct 应重载 <code>==</code>。</li>
+    <li><code>Equals</code> 语义必须和 <code>==</code> 一致，且必须<b>与 GetHashCode 一致</b>：相等 → 同 Hash；不等不要求不同 Hash，但分布要均匀。</li>
+    <li>改集合里的元素会导致 Hash 失效——"放进 HashSet 就找不到自己"的经典 bug。</li>
+  </ol>
+
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">C# 1 时代：手写相等性</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>class Money
+{
+    public decimal Amount { get; set; }
+    public string Currency { get; set; }
+
+    public override bool Equals(object other)
+    {
+        var m = other as Money;
+        return m != null
+            && m.Amount == Amount
+            && m.Currency == Currency;
+    }
+    public override int GetHashCode()
+    {
+        // 手动凑算法，容易分布不均
+        return Amount.GetHashCode()
+             ^ Currency.GetHashCode();
+    }
+    public static bool operator ==(Money a, Money b) => a is null ? b is null : a.Equals(b);
+    public static bool operator !=(Money a, Money b) => !(a == b);
+    // 还要重写 ToString、IEquatable&lt;Money&gt;……
+}</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">现代：一行 record 全有了</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp · C# 10+</span></div>
+<pre><code>public record Money(decimal Amount, string Currency);
+// 编译器自动生成：
+// - 基于"值"的 Equals / GetHashCode
+// - 强类型 IEquatable&lt;Money&gt;
+// - == / != 运算符
+// - ToString()（Amount = 1.5, Currency = CNY）
+// - 不可变属性 + with 表达式
+// 详见 ch05</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <h2 id="mutation">可变性的分水岭</h2>
+  <p>原书没有单独讲"不可变"，但它其实是理解 20 年演化的隐藏主线：</p>
+  <ul>
+    <li>struct 天生适合"小、短命、无副作用"的值（Point、TimeSpan）；一旦 struct 带了可变字段，拷贝语义会让赋值后"改不动副本"的 bug 泛滥。</li>
+    <li>class 默认可变，带来别名问题（两处引用同一对象，一方改动另一方遭殃）。</li>
+    <li>于是语言与库一路补：readonly struct（C# 7.2）→ init（C# 9）→ record（C# 9）→ record struct（C# 10）→ required（C# 11）。演进方向就是<b>把"不可变"从自觉变成语法保证</b>（详见 ch05）。</li>
+  </ul>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 表示"值"用 struct 或 record，表示"实体"用 class；② 自定义 struct 一律 <code>readonly record struct</code> 或 <code>readonly struct</code>，不做可变 struct；③ 不再手写 Equals/GetHashCode——用 record 或 <code>IEquatable&lt;T&gt;</code> + 显式字段比较；④ 热路径避免装箱，先想"能不能用泛型/接口的泛型版本"。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 13 章 数据保护 · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch13" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#5b54b8"></span>第 2 篇 · 基础框架</span>
+    <h1><span class="chnum" style="background:#5b54b8">13</span>数据保护</h1>
+    <p class="lede">Cookie 加密、防伪造 Token、临时短效令牌——都依赖同一套体系：Data Protection。本章从加密与哈希的编程体验开始，拆解加密模型五大接口（IAuthenticatedEncryptor/IKey/IKeyRing/…）、密钥的自动生成与轮换（默认 90 天），以及它与依赖注入的整合。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P430–487</span><span class="chip">#IDataProtector</span><span class="chip">#IKey</span><span class="chip">#密钥管理</span></div>
+  </div>
+
+  <h2 id="s131"><span class="sec-no">13.1</span>加密与哈希</h2>
+  <h3>13.1.1 数据加密与解密</h3>
+  <pre><code class="lang-cs">using Microsoft.AspNetCore.DataProtection;
+
+var provider = app.Services.GetRequiredService&lt;IDataProtectionProvider&gt;();
+
+// Purpose 字符串：隔离不同用途的密钥（认证 Cookie 与重置邮件互不相通）
+var protector = provider.CreateProtector("Auth.Cookie.v1");
+
+string protected_ = protector.Protect("用户 Id=1001");   // 加密 + 认证标记
+string plain      = protector.Unprotect(protected_);     // 篡改即抛 CryptographicException</code></pre>
+  <div class="callout key"><span class="cap">认证加密（Authenticated Encryption）</span>Data Protection 做的不是“裸加密”，而是 <b>Encrypt-then-MAC</b>：密文 + 完整性校验（默认算法 AES-256-CBC + HMAC-SHA256）。Unprotect 会先校验 MAC——密文被改一个比特都会失败，无需额外的签名层。</div>
+  <h3>13.1.2 设置加密内容的有效期</h3>
+  <pre><code class="lang-cs">var timeLimited = protector.ToTimeLimitedDataProtector();
+string token = timeLimited.Protect("reset:1001", TimeSpan.FromMinutes(15));
+string ok = timeLimited.Unprotect(token);   // 15 分钟内有效，超期抛异常</code></pre>
+  <h3>13.1.3 撤销密钥</h3>
+  <pre><code class="lang-cs">var keyManager = app.Services.GetRequiredService&lt;IKeyManager&gt;();
+await keyManager.RevokeAllKeys(DateTimeOffset.Now, "密钥泄露应急撤销");</code></pre>
+  <p>撤销后，用旧密钥加密的数据 Unprotect 抛异常；新数据立即用新密钥加密。密钥环信息存储在 XML 文件（默认 %LOCALAPPDATA%\ASP.NET\DataProtection-Keys）或 Redis/注册表/云存储。</p>
+  <h3>13.1.4 “瞬时”加解密</h3>
+  <pre><code class="lang-cs">// 不落盘、进程生命周期内的临时密钥（适合一次性 Payload）
+var ephemeral = EphemeralDataProtectionProvider.CreateProtector("one-time");
+string temp = ephemeral.Protect("短命数据");</code></pre>
+  <h3>13.1.5 密码哈希</h3>
+  <p>密码验证不属于 Data Protection——框架用的是 <code>Microsoft.AspNetCore.Identity</code> 里的 PBKDF2（HMAC-SHA256，100k 迭代）。牢记：<b>密码永远哈希存储，绝不加密存储</b>。</p>
+
+  <h2 id="s132"><span class="sec-no">13.2</span>加密模型</h2>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "数据保护核心对象协作图",
+      "svg": "<svg viewBox='0 0 900 340' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='prot'><rect class='node-box node-accent' x='40' y='130' width='190' height='80' rx='12' fill='#fff6f2'/><text class='node-label' x='135' y='160' text-anchor='middle'>IDataProtector</text><text class='node-sub' x='135' y='182' text-anchor='middle'>Protect / Unprotect</text></g><g data-id='ring'><rect class='node-box' x='290' y='130' width='180' height='80' rx='12'/><text class='node-label' x='380' y='160' text-anchor='middle'>IKeyRing</text><text class='node-sub' x='380' y='182' text-anchor='middle'>一组“当前可用密钥”集合</text></g><g data-id='krp'><rect class='node-box' x='520' y='130' width='180' height='80' rx='12'/><text class='node-label' x='610' y='160' text-anchor='middle'>IKeyRingProvider</text><text class='node-sub' x='610' y='182' text-anchor='middle'>决定何时换 KeyRing</text></g><g data-id='km'><rect class='node-box' x='730' y='130' width='150' height='80' rx='12'/><text class='node-label' x='805' y='160' text-anchor='middle'>IKeyManager</text><text class='node-sub' x='805' y='182' text-anchor='middle'>密钥的创建/存储</text></g><g data-id='enc'><rect class='node-box' x='290' y='260' width='180' height='60' rx='12'/><text class='node-label' x='380' y='288' text-anchor='middle'>IAuthenticatedEncryptor</text></g><g data-id='key'><rect class='node-box' x='520' y='260' width='180' height='60' rx='12'/><text class='node-label' x='610' y='288' text-anchor='middle'>IKey（默认/作废…）</text></g><g data-id='pur'><rect class='node-box' x='40' y='260' width='190' height='60' rx='12'/><text class='node-label' x='135' y='288' text-anchor='middle'>Purpose 隔离层</text></g><path data-id='f1' class='flow' d='M230,170 H290' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M470,170 H520' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M700,170 H730' marker-end='url(#ar-g)'/><path data-id='f4' class='flow' d='M380,210 V260' marker-end='url(#ar-g)'/><path data-id='f5' class='flow' d='M610,210 V260' marker-end='url(#ar-g)'/><path data-id='f6' class='flow' d='M135,210 V260' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 你拿到的：IDataProtector", "d": "<code>CreateProtector(purpose)</code> 返回的保护器已经绑定了用途——Purpose 字符串参与密钥派生，不同用途互不通用（安全隔离）。", "lit": ["prot", "pur"], "hot": ["f6"] },
+        { "t": "② 保护器内部：IKeyRing", "d": "实际执行加密的是一个“密钥环”——包含当前主密钥与可解密的历史密钥集合（新数据用新钥，旧数据仍可读）。", "lit": ["prot", "ring"], "hot": ["f1"] },
+        { "t": "③ 真正的密码学引擎", "d": "KeyRing 里每个 Key 对应一个 IAuthenticatedEncryptor（AES+HMAC 的组合实现），Protect/Unprotect 最终落到它头上。", "lit": ["ring", "enc"], "hot": ["f4"] },
+        { "t": "④ KeyRing 从哪来", "d": "IKeyRingProvider 在“密钥过期/轮换/被撤销”时产出新 KeyRing；DataProtector 缓存当前 KeyRing，避免每次加解密都重建。", "lit": ["ring", "krp"], "hot": ["f2"] },
+        { "t": "⑤ 密钥的仓库", "d": "IKeyManager 负责：按策略创建新 Key（默认每 90 天轮换）、持久化到 XML/Redis/注册表、撤销与读取全量密钥列表。", "lit": ["krp", "km"], "hot": ["f3"] },
+        { "t": "⑥ 密钥的状态机", "d": "IKey 携带激活时间/过期时间与状态：Active（在用）、Expired（只解不加密）、Revoked（撤销）。轮换窗口的存在让多实例集群平滑过渡。", "lit": ["key"], "hot": [] }
+      ]
+    }
+    </script>
+  </div>
+
+  <h2 id="s133"><span class="sec-no">13.3</span>密钥管理</h2>
+  <h3>13.3.1 KeyManagementOptions</h3>
+  <pre><code class="lang-cs">builder.Services.Configure&lt;KeyManagementOptions&gt;(o =&gt;
+{
+    o.NewKeyLifetime = TimeSpan.FromDays(180);       // 密钥生命周期，默认 90 天
+    o.AutoGenerateKeys = true;                        // 自动生成/轮换
+    o.KeyEscrowSinks.Add(new MyKeyEscrowSink());      // 密钥托管（备份到安全存储）
+});</code></pre>
+  <h3>13.3.2–13.3.3 Key 与 IKeyManager</h3>
+  <ul class="face">
+    <li>密钥本质是一段“主密钥材料”（Master Key）+ 元数据；存储格式为 XML（含 descriptor 描述如何解密主密钥）。</li>
+    <li>默认持久化到<b>用户配置文件目录</b>（“密钥环”目录），Web Farm 场景必须改为共享存储（Redis / Blob / 注册表 / 文件共享）+ <code>SetApplicationName</code>。</li>
+    <li>激活延迟（默认 48 小时）：新密钥生成后 48 小时才用于加密，让集群里其它实例有时间同步。</li>
+  </ul>
+  <h3>13.3.4 KeyRingProvider 的刷新</h3>
+  <p>KeyRingProvider 监听“密钥过期时间”，到点自动重建 KeyRing；支持 <code>ManuallyRefreshKeyRing()</code> 立即刷新——撤销密钥后无需重启应用。</p>
+
+  <h2 id="s134"><span class="sec-no">13.4</span>依赖注入</h2>
+  <pre><code class="lang-cs">builder.Services.AddDataProtection()
+    .PersistKeysToRedis(redis, "DataProtection-Keys")
+    .SetApplicationName("MyApp")                     // 集群共享的“应用身份”
+    .UseCryptographicAlgorithms(new AuthenticatedEncryptorConfiguration
+    {
+        EncryptionAlgorithm = EncryptionAlgorithm.AES_256_GCM,
+        ValidationAlgorithm = ValidationAlgorithm.HMACSHA256
+    });
+// 13.4.2 密钥管理配置：PersistKeysToFileSystem(dir) / PersistKeysToAzureBlobStorage / PersistKeysToRegistry
+// 13.4.3 扩展配置：ProtectKeysWith*（用证书保护主密钥）、ITemporaryKeyPersistence 等</code></pre>
+  <div class="callout warn"><span class="cap">多实例部署的三大铁律</span>① 统一 <b>SetApplicationName</b>；② 密钥持久化到<b>共享存储</b>；③ 如需更高安全性，用证书 <b>ProtectKeysWithX509Certificate</b> 保护主密钥。否则不同实例加密的 Cookie 互相解不开，用户会“莫名掉线”。</div>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>Data Protection 的 Protect 输出为什么能检测出“密文被篡改”？</div><div class="qa-a"><b>参考答案</b>　它是 Encrypt-then-MAC 的认证加密（默认 AES-256-CBC + HMAC-SHA256）：密文附带 MAC 标记，Unprotect 先校验完整性再解密——任何比特被改动都会导致 MAC 失败并抛 CryptographicException，无需额外的签名层。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>Purpose 字符串起什么作用？多实例部署时必须做好哪三件事？</div><div class="qa-a"><b>参考答案</b>　Purpose 参与密钥派生，实现“用途隔离”：认证 Cookie 与重置邮件令牌互不通用，泄露也不横向扩散。集群部署三铁律：统一 SetApplicationName、密钥持久化到共享存储（Redis/Blob/文件共享）、必要时用证书 ProtectKeysWithX509 保护主密钥。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>为什么密码存储不用 Data Protection 而要用哈希？</div><div class="qa-a"><b>参考答案</b>　加密是可逆的——密钥泄露等于密码全泄露；哈希（Identity 采用 PBKDF2 + 盐 + 10 万次迭代）不可逆，验证时只比对哈希值。Data Protection 适合“需要还原的数据”（票据、Token），密码属于“只需验证、永不还原”的数据。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="B">
+    <div class="q-title">✍️ 自测：为什么 Unprotect 能检测出密文被篡改？</div>
+    <label class="q-opt">A. 密文自带版本号</label>
+    <label class="q-opt">B. 采用认证加密：密文附带 HMAC 校验标记，先验 MAC 后解密</label>
+    <label class="q-opt">C. 靠密钥轮换发现异常</label>
+    <div class="q-exp">答案 B。Data Protection 是 Encrypt-then-MAC 的认证加密方案（默认 AES-256-CBC + HMACSHA256），任何比特改动都会导致 MAC 校验失败并抛 CryptographicException——这也是它被用来防 Cookie 伪造的原因。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">第 2 篇收官 · 进入第 3 篇</span>依赖注入、文件系统、配置、日志、对象池、缓存、HTTP 调用、数据保护——八大基础框架已经全部就位。现在终于可以回答全书最核心的问题：<b>ASP.NET Core 应用是如何被构建和启动的？</b>第 3 篇承载系统见。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

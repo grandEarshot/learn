@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>迭代器与延迟执行</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch07">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第二部分 · 函数式根基</div>
+    <h1>迭代器与延迟执行</h1>
+    <div class="meta">对应原书第 6 章（迭代器）· 延伸至 C# 8 异步流 IAsyncEnumerable</div>
+  </div>
+
+  <p>yield 是 C# 2 最"魔法"的关键字：方法执行到一半"暂停"，下次要数据时"续上"。理解它，LINQ 的延迟执行、异步流就都是同一套模型的换装演出。</p>
+
+  <h2 id="before">没有 yield 的世界：自己写枚举器</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 1 要手写整个状态机</span></div>
+<pre><code>class Weekdays : IEnumerable&lt;string&gt;
+{
+    public IEnumerator&lt;string&gt; GetEnumerator()
+    {
+        return new WeekdayEnumerator();   // 还要另写一个类：
+    }
+    // … IEnumerable 的其他成员 …
+}
+
+class WeekdayEnumerator : IEnumerator&lt;string&gt;
+{
+    private int _index = -1;
+    public string Current =&gt; ((string[]?)null)![_index];   // 假想示意
+    public bool MoveNext() =&gt; ++_index &lt; 5;
+    public void Reset() =&gt; _index = -1;
+    // Current、Dispose、边界处理……样板代码 30 行起步
+}</code></pre>
+  </div>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · yield 版本：一行一个数据，状态机编译器写</span></div>
+<pre><code>static IEnumerable&lt;string&gt; Weekdays()
+{
+    yield return "Mon";
+    yield return "Tue";
+    yield return "Wed";
+    // ……
+}
+
+// 更多样的用法：无限序列、过滤管道
+static IEnumerable&lt;int&gt; Fibonacci()
+{
+    int a = 0, b = 1;
+    while (true) { yield return a; (a, b) = (b, a + b); }
+}
+
+static IEnumerable&lt;T&gt; Where&lt;T&gt;(this IEnumerable&lt;T&gt; src, Func&lt;T, bool&gt; pred)
+{
+    foreach (var item in src)
+        if (pred(item)) yield return item;   // 这就是 LINQ Where 的真身雏形
+}</code></pre>
+  </div>
+
+  <h2 id="machine">编译器替你写了什么（难点还原）</h2>
+  <p>含 yield 的方法会被编译器<b>整个改写成一个小状态机类</b>（名字类似 <code>&lt;Weekdays&gt;d__0</code>）：方法体拆成若干 case，<code>yield return</code> 的位置就是"暂停点"。调用方法本体时<b>一行都不执行</b>，只 new 出状态机；<code>MoveNext()</code> 每次推进到下一个暂停点。</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 反编译视角（示意还原）</span></div>
+<pre><code>// 你写的：
+IEnumerable&lt;int&gt; Gen()
+{
+    Console.WriteLine("start");
+    yield return 1;
+    Console.WriteLine("mid");
+    yield return 2;
+}
+
+// 编译器造的（简化）：
+class GenStateMachine : IEnumerable&lt;int&gt;, IEnumerator&lt;int&gt;
+{
+    int _state = 0;          // 暂停点编号
+    int _current;
+    public bool MoveNext()
+    {
+        switch (_state)
+        {
+            case 0:
+                Console.WriteLine("start");
+                _current = 1; _state = 1; return true;   // 暂停点 1
+            case 1:
+                Console.WriteLine("mid");
+                _current = 2; _state = 2; return true;   // 暂停点 2
+            default:
+                return false;                            // 结束
+        }
+    }
+}</code></pre>
+  </div>
+
+  <div class="callout warn">
+    <div class="co-title">🚨 延迟执行的三大经典事故</div>
+    <p>① <b>"还没执行"</b>：迭代器方法调用后立刻返回，异常和数据都等到枚举时才产生——把参数校验写在 yield 之前是死路，正确姿势是"验证方法 + 迭代方法"分离（ LINQ 团队自己也踩过，所以有了 <code>Where</code> 的立即校验重载讨论）；② <b>重复枚举</b>：迭代器不缓存数据，foreach 两次 = 计算两次（数据库查询会查两次！），需要缓存时先 <code>ToList()</code>；③ <b>闭包变更</b>：枚举期间修改被捕获的变量，取到的值随时间漂移。一句话：<b>延迟执行是特性不是默认美德——把"查询构造"和"消费时机"当成两件独立的事来管理</b>。</p>
+  </div>
+
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 标准的"急校验"写法</span></div>
+<pre><code>public static IEnumerable&lt;T&gt; SafeWhere&lt;T&gt;(IEnumerable&lt;T&gt; src, Func&lt;T, bool&gt; pred)
+{
+    ArgumentNullException.ThrowIfNull(src);     // 立即抛出：iterator 拆成两段
+    ArgumentNullException.ThrowIfNull(pred);
+    return Iterator(src, pred);
+
+    static IEnumerable&lt;T&gt; Iterator(IEnumerable&lt;T&gt; src, Func&lt;T, bool&gt; pred)
+    {
+        foreach (var x in src) if (pred(x)) yield return x;
+    }
+}</code></pre>
+  </div>
+
+  <h2 id="async">异步流：yield 的 2020s 形态 <span class="vbadge">C# 8</span></h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · IAsyncEnumerable&lt;T&gt;：一边等待一边产出</span></div>
+<pre><code>static async IAsyncEnumerable&lt;Price&gt; StreamPricesAsync(
+    string symbol,
+    [EnumeratorCancellation] CancellationToken ct = default)
+{
+    while (!ct.IsCancellationRequested)
+    {
+        var price = await FetchQuoteAsync(symbol, ct);
+        yield return price;
+        await Task.Delay(TimeSpan.FromSeconds(1), ct);
+    }
+}
+
+await foreach (var p in StreamPricesAsync("CNY", ct))     // C# 8
+    Console.WriteLine($"{p.Time}: {p.Value}");
+// 典型场景：分页拉取、数据库流式读取、SSE/WebSocket、大文件逐块处理</code></pre>
+  </div>
+  <p>异步流把 yield 的"暂停-续行"模型和 await 的"等待-恢复"模型合并：编译器生成一个<b>异步状态机 + 枚举器</b>的组合体（机制细节见 ch11）。注意同步迭代器与异步流的选择：<b>数据源本身是异步的（网络/IO）才用 IAsyncEnumerable，纯内存集合用它是自找麻烦</b>。</p>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ yield / 延迟执行的取舍</div>
+    <p><b>该用</b>：流式处理大集合（不一次性物化）；组合查询管道；无限/惰性序列；分页 API 封装（<code>yield return page</code>）。<b>不该用</b>：需要多次消费的数据（先物化）；方法的主要价值是"立即抛参数异常"（拆成两段）；并发场景多处枚举同一迭代器（迭代器不是线程安全对象）。<b>性能真相</b>：每次 MoveNext 是一次状态机调用，比 for 循环慢一点但通常可忽略；真正要在乎的是"是否意外重复枚举"和"是否意外整表物化"。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 自定义序列优先 yield，不再手写 IEnumerator；② 公共迭代器方法做急校验（两段式）；③ "查询会否被多次枚举"在 API 文档和代码评审里当一等公民对待；④ I/O 流场景用 IAsyncEnumerable + CancellationToken 全程传递；⑤ 需要重复消费且源昂贵 → 显式 ToList/ToArray 物化，让意图出现在代码里。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

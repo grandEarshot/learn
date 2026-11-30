@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C# 演化全景图</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch01">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">导读</div>
+    <h1>C# 演化全景图</h1>
+    <div class="meta">对应原书第 1 章 · 补齐至 C# 14 / .NET 10（2025-11）</div>
+  </div>
+
+  <p>读这本书之前，先把整张地图挂在墙上。C# 二十多年的演化不是特性堆砌，而是<b>几个持续多年的大目标</b>在不同阶段的发力。看清这几个主线，每个特性就不再是孤立的知识点。</p>
+
+  <h2 id="lines">四条主线</h2>
+  <ol>
+    <li><b>类型系统越来越"会说话"</b>：从 C# 1 的基础类型系统，经泛型（2）、可空性（2/6/8）、record（9）、required（11）一路走来，核心目标是<b>让编译器替你检查更多错误</b>，把运行时事故提前到编译期。</li>
+    <li><b>表达能力越来越"省字"</b>：自动属性、lambda、LINQ、内插字符串、switch 表达式、集合表达式……每一步都在减少样板代码。主线不是"语法糖"三个字能概括的——每次精简背后都是一次<b>能力下沉到编译器</b>。</li>
+    <li><b>异步是战略重心</b>：服务端 I/O 密集化的时代背景决定了 C# 5 的 async/await 是整个语言史最重要的一次转向，C# 8 异步流、.NET 6 的线程池改进都在这条线上。</li>
+    <li><b>性能不再是"其他语言的活"</b>：Span&lt;T&gt;、stackalloc、ref struct（C# 7.2 起一整族）、泛型数学、AOT 支持——C# 的目标变成了"既有高级语言的表达力，又能在热点路径上贴近 C++ 的分配行为"。</li>
+  </ol>
+
+  <div class="callout note">
+    <div class="co-title">📌 一个关键理解</div>
+    <p>C# 的特性演化有一条明显的规律：<b>先在库层试错，再在语言层固化</b>。例如元组先有了引用元组（System.Tuple）反响平平，语言层 ValueTuple 才算做对；可空性先有 Nullable&lt;T&gt;（值类型），八年才轮到可空引用类型。理解"这一步在库里先趟过什么坑"，很多设计取舍就顺理成章了。</p>
+  </div>
+
+  <h2 id="timeline">版本时间线（2026 年视角）</h2>
+  <table>
+    <tr><th style="width:11%">版本 / 年代</th><th style="width:30%">标志性特性</th><th>它解决的核心问题</th></tr>
+    <tr><td><b>C# 1.0</b><br>2002 · .NET Framework 1.0</td><td>类/接口/属性/事件、GC</td><td>把 Java 式的托管 OOP 带到 Windows</td></tr>
+    <tr><td><b>C# 2.0</b><br>2005 · .NET 2.0</td><td>泛型、Nullable&lt;T&gt;、匿名方法、迭代器（yield）、分部类</td><td>类型安全集合、可空值语义、简洁回调、简洁枚举</td></tr>
+    <tr><td><b>C# 3.0</b><br>2007 · .NET 3.5</td><td>LINQ、lambda、扩展方法、自动属性、对象/集合初始化器、匿名类型、表达式树</td><td>查询成为语言级概念——C# 历史最大的"质变"版本</td></tr>
+    <tr><td><b>C# 4.0</b><br>2010 · .NET 4</td><td>dynamic + DLR、命名/可选实参、泛型协变逆变（in/out）</td><td>互操作（COM/脚本），泛型接口的继承弹性</td></tr>
+    <tr><td><b>C# 5.0</b><br>2012 · .NET 4.5</td><td>async/await、调用方信息特性</td><td>异步编程从"回调地狱"变成顺序表达</td></tr>
+    <tr><td><b>C# 6.0</b><br>2015 · .NET 4.6</td><td>内插字符串、nameof、空值条件 ?./??、表达式主体成员、自动属性初始化、using static</td><td>第一个"减法"版本：把日常样板代码砍掉一半</td></tr>
+    <tr><td><b>C# 7.0–7.3</b><br>2017–2018</td><td>模式匹配（is/switch）、元组与解构、out 变量、局部函数、ref return/ref local、Span 配套（ref struct）</td><td>数据导向写法 + 高性能基础设施入场</td></tr>
+    <tr><td><b>C# 8.0</b><br>2019 · .NET Core 3.0</td><td>可空引用类型（NRT）、switch 表达式、异步流 IAsyncEnumerable、默认接口方法、索引/范围、using 声明</td><td>把 null 从运行时错误变成编译期警告</td></tr>
+    <tr><td><b>C# 9.0</b><br>2020 · .NET 5</td><td>record、init、顶级语句、目标类型 new、协变返回类型、模式增强</td><td>不可变数据建模第一次有了语言级支持</td></tr>
+    <tr><td><b>C# 10</b><br>2021 · .NET 6</td><td>record struct、全局 using、文件范围命名空间、lambda 自然类型与返回类型、内插字符串常量化</td><td>统一/简化"程序的样子"（ Minimal API 时代配套）</td></tr>
+    <tr><td><b>C# 11</b><br>2022 · .NET 7</td><td>泛型数学（静态抽象接口成员）、required、原始字符串、列表模式、file 局部类型、UTF-8 字符串</td><td>泛型性能路线打通；强制初始化契约</td></tr>
+    <tr><td><b>C# 12</b><br>2023 · .NET 8</td><td>主构造函数、集合表达式 [1,2,3]、任意类型别名、内联数组、拦截器（试验）</td><td>构造样板代码再砍一刀；集合字面量统一</td></tr>
+    <tr><td><b>C# 13</b><br>2024 · .NET 9</td><td>params Collections、System.Threading.Lock、partial 属性/索引器、\e 转义、重载优先级</td><td>性能 API 配套（Span 参数）、锁的正确姿势入库</td></tr>
+    <tr><td><b>C# 14</b><br>2025 · .NET 10</td><td>extension 成员、field 关键字、空条件赋值、nameof 未绑定泛型、一等 Span 转换、用户自定义复合赋值</td><td>扩展方法进化成"扩展成员"，属性访问器不再需要手写支持字段</td></tr>
+  </table>
+
+  <h2 id="platform">平台命名：一个世纪的混乱源头</h2>
+  <p>原书时代还在讲 ".NET Framework / .NET Core / .NET Standard" 三足鼎立，今天的结论已经尘埃落定：</p>
+  <ul>
+    <li><b>.NET Framework</b>（2002–2019）：Windows 专属的"旧世界"，最终版本 4.8，只收安全更新，<b>不再有新特性</b>。老项目仍在，但新代码不应再以其为目标。</li>
+    <li><b>.NET Core 1.x–3.1</b>（2016–2019）：跨平台重写版，证明期。</li>
+    <li><b>.NET 5/6/7/8/9/10</b>（2020–）：改名删掉 "Core"，此后 <b>一年一个大版本</b>，偶数版本（6、8、10）是 LTS。C# 版本跟随 .NET 版本（C# 12 ↔ .NET 8，以此类推）。</li>
+    <li><b>.NET Standard</b>：曾经用来做库的跨实现兼容，如今新库基本可以<b>直接面向 net8.0/net10.0</b>，Standard 退居历史角色。</li>
+  </ul>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 2026 年的项目长什么样</div>
+    <p>项目文件 &lt;TargetFramework&gt;net10.0&lt;/TargetFramework&gt;；&lt;LangVersion&gt; 不写（默认跟随 TFM）；&lt;Nullable&gt;enable&lt;/Nullable&gt; 和 &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt; 基本是标配；单文件程序 + AOT 发布在服务端与工具类应用中越来越多。</p>
+  </div>
+
+  <h2 id="compiler">编译器的新角色：Roslyn 之后</h2>
+  <p>2015 年 C# 6 随 Roslyn 开源编译器发布，这是理解后续演化的钥匙：</p>
+  <ul>
+    <li><b>语言即 API</b>：编译器本身是可编程的（分析器、代码修复），于是"团队代码规范"可以做成 NuGet 包实时报错——原书第 1 章只来得及提一句。</li>
+    <li><b>源生成器</b>（2020 起）：编译期按你写的标记生成代码。System.Text.Json、正则、依赖注入日志等场景从"运行时反射"转向"编译期生成"，这是现代 C# 性能故事的重要一环（见 ch09、ch14、ch18）。</li>
+    <li><b>一年一版</b>：Roslyn 的工程节奏支撑了每年一个大版本，特性不再五年憋大招，而是持续小步快跑。</li>
+  </ul>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 演化的代价：语言复杂度</div>
+    <p>C# 从"Java 改良版"长成了多范式巨型语言。代价是真实的：同一个问题现在往往有 3–5 种"都对"的写法（class/record/struct；switch 语句/表达式/模式链；LINQ/循环；async/Task/ValueTask）。这正是本书观点——<b>"怎么写"变成了一门需要决策的学问</b>，ch21 的风格指南就是为了替你把大多数决策固化下来，只在少数场景手动切换。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

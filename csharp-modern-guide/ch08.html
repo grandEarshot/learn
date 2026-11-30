@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LINQ 深度解析</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch08">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第二部分 · 函数式根基</div>
+    <h1>LINQ 深度解析</h1>
+    <div class="meta">对应原书第 10–12 章（C# 3 查询表达式 / LINQ to Objects / LINQ 之外）</div>
+  </div>
+
+  <p>LINQ 是 C# 3 的全部特性的<b>合体演出</b>：lambda（ch06）提供逻辑、扩展方法（下文）提供运算符、迭代器（ch07）提供延迟语义、表达式树提供可翻译性、匿名类型提供临时投影。单看任何一个特性都平平无奇，合起来就是查询成为语言级概念。</p>
+
+  <h2 id="syntax">查询语法 vs 方法语法：同一个东西的两张脸</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>var top = from u in users
+          where u.Age &gt;= 18 &amp;&amp; u.Active
+          orderby u.Score descending
+          select new { u.Name, u.Score };
+
+// 编译器第一步就把它"翻译"成方法调用（查询语法只是语法糖）：
+var top2 = users
+    .Where(u =&gt; u.Age &gt;= 18 &amp;&amp; u.Active)
+    .OrderByDescending(u =&gt; u.Score)
+    .Select(u =&gt; new { u.Name, u.Score });</code></pre>
+  </div>
+  <p><b>怎么选</b>：简单的 Where/Select/from-join 场景查询语法更接近 SQL、更好读；一旦出现复杂逻辑（条件分支、局部函数、多阶段计算），方法语法表达力碾压——因为<b>方法语法就是普通 C#</b>，能用的语法它全都能用。现代共识：<b>默认方法语法，from-join-group 结构明显时用查询语法</b>。</p>
+
+  <h2 id="extension">扩展方法：LINQ 的安装支架</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 给"别人的类型"加方法</span></div>
+<pre><code>public static class StringExtensions
+{
+    public static bool IsNullOrWhiteSpace(this string? s)  // this 关键字
+        =&gt; string.IsNullOrWhiteSpace(s);
+}
+
+"  ".IsNullOrWhiteSpace();      // 像实例方法一样调用，其实是静态调用
+
+// 链式 LINQ 的本质：IEnumerable&lt;T&gt; 的上百个静态扩展方法互相衔接
+// 现代：C# 14 的 extension 成员把"扩展"升级为正式语法（ch15），还可扩展静态成员与属性</code></pre>
+  </div>
+
+  <h2 id="deferred">延迟执行：LINQ 的灵魂与陷阱</h2>
+  <p>查询是<b>配方</b>，不是<b>菜</b>。构建查询不执行任何东西；foreach/ToList/First/Count 等消费动作才执行（术语：枚举触发）。</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 一个"查两次库"的真实事故</span></div>
+<pre><code>var orders = db.Orders.Where(o =&gt; o.Amount &gt; 100);  // 还没执行
+
+if (orders.Any())                                   // 执行第一次查询
+    Render(orders.ToList());                        // 又执行第二次！
+
+// 修正：明确物化一次
+var orders = db.Orders.Where(o =&gt; o.Amount &gt; 100).ToList();
+if (orders.Count &gt; 0) Render(orders);</code></pre>
+  </div>
+
+  <h2 id="operators">核心运算符的现代用法</h2>
+  <table>
+    <tr><th>运算符</th><th>要点</th><th>常见误用</th></tr>
+    <tr><td><code>Select</code></td><td>一映射一</td><td>用 <code>Select(x =&gt; { …; return x; })</code> 干副作用活</td></tr>
+    <tr><td><code>SelectMany</code></td><td>拍平多层：每个元素映射成序列再拼接</td><td>嵌套 Select 套 foreach 心智想不通时忘了它</td></tr>
+    <tr><td><code>Where</code></td><td>过滤，最常用的链</td><td>对 IQueryable 用了无法翻译的 C# 方法 → 运行时才炸</td></tr>
+    <tr><td><code>First/FirstOrDefault</code><br><code>Single/SingleOrDefault</code></td><td>First 取头；Single 期望"恰好一个"，多于一个抛异常</td><td>用 Single 表达"取一个"（应 First）；不带条件的 First 隐藏排序前提</td></tr>
+    <tr><td><code>GroupBy</code></td><td>分组，元素是 IGrouping&lt;K,T&gt;</td><td>以为返回 Dictionary（它是"分组的序列"）</td></tr>
+    <tr><td><code>Join / GroupJoin</code></td><td>内连接 / 左连接（配合 DefaultIfEmpty）</td><td>内存集合复杂连接不如写普通循环清楚</td></tr>
+    <tr><td><code>Aggregate</code></td><td>自定义折叠</td><td>拿它写可读性为负的"一行流"</td></tr>
+    <tr><td><code>MaxBy/MinBy</code> <span class="vbadge">.NET 6+</span></td><td>按键取最值元素</td><td>旧写法 OrderByDescending().First()（多一次完整排序）</td></tr>
+    <tr><td><code>DistinctBy</code>/<code>Chunk</code> <span class="vbadge">.NET 6+</span></td><td>按键去重 / 切片</td><td>手写分组去重样板</td></tr>
+    <tr><td><code>Zip</code> <span class="vbadge">.NET 10 三参</span></td><td>按位合并</td><td>——</td></tr>
+  </table>
+
+  <h2 id="iq">IEnumerable vs IQueryable：一根链条两个世界</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 类型一变，语义天差地别</span></div>
+<pre><code>// IEnumerable&lt;T&gt;：委托。过滤逻辑在"本地内存"执行。
+IEnumerable&lt;Order&gt; a = db.Orders;          // 假设这是 EF 的表转成 IEnumerable
+var big1 = a.Where(o =&gt; o.Amount &gt; 100);   // 把全表拉回内存再过滤！
+
+// IQueryable&lt;T&gt;：表达式树。过滤逻辑被"翻译"成 SQL，数据库执行。
+IQueryable&lt;Order&gt; b = db.Orders;
+var big2 = b.Where(o =&gt; o.Amount &gt; 100);   // 生成 WHERE Amount > 100，只传回匹配行
+
+// 事故源头：API 签名里手滑写成 IEnumerable，性能直接坠崖</code></pre>
+  </div>
+  <div class="callout note">
+    <div class="co-title">💡 三条判断铁律</div>
+    <p>① <b>数据库场景</b>：让 IQueryable 一路流到底层，只在最终消费点物化（ToList/Async）；② <b>Queryable 里只写可翻译的表达式</b>（不能用本地方法、不能随便调用未映射的静态函数），必要时用 <code>EF.Functions</code> 家族或先物化再本地处理；③ <b>内存集合</b>用 LINQ to Objects，性能敏感的循环热点直接写 for（见下）。</p>
+  </div>
+
+  <h2 id="async">异步 LINQ <span class="vbadge">C# 8 / .NET Core 3</span></h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>await foreach (var user in apiClients
+        .SelectMany(c =&gt; c.FetchUsersAsync())
+        .WithCancellation(ct))          // System.Linq.Async 生态
+    Render(user);
+
+// EF Core 的异步消费（方法名后缀 Async，返回 Task/IAsyncEnumerable）
+var active = await db.Users.Where(u =&gt; u.Active).ToListAsync(ct);
+var exists = await db.Users.AnyAsync(u =&gt; u.Id == id, ct);   // 判存在：别 Count&lt;1</code></pre>
+  </div>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ LINQ vs for 循环：一个诚实的决策表</div>
+    <p><b>用 LINQ</b>：可读性主导的业务逻辑、管道式变换、与 EF 等提供程序协作。<b>用 for</b>：热路径（百万级次/秒）、需要提前 break（LINQ 的 Any/First 已内置短路，但"过滤后只要一个"的写法容易全量过滤）、需要修改元素、需要维持复杂索引状态。<b>别为了省三行代码写出一行嵌套三层的 Aggregate</b>——LINQ 的价值是声明式可读，炫技写法恰好把这点摧毁。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 默认方法语法，链每行一个运算符；② 消费前明确物化点，杜绝意外重复枚举；③ IQueryable 签名在 API 层显式标注，物化边界集中在一处；④ 用 MaxBy/Chunk/DistinctBy 等 .NET 6+ 新运算符替换手写样板；⑤ 副作用（写日志、改状态）不要藏在 Select 里——查询要"纯"；⑥ 异步数据源走 await foreach + CancellationToken。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

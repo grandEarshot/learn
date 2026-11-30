@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>源生成器时代的语言配合</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch18">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第六部分 · 编译期与低层</div>
+    <h1>源生成器时代的语言配合</h1>
+    <div class="meta">反射的替代路线 · partial 的二十三年演化 · file 类型与泛型特性 · 官方生态四件套</div>
+  </div>
+
+  <p>2020 年之后 C# 生态最大的范式转移：很多过去"运行时反射"才能做的事，搬到了<b>编译期</b>由代码生成完成。这不是单一特性，而是语言为配合源生成器准备好的一整套机制——partial 演化线、file 局部类型、泛型特性。理解它们，才能看懂 System.Text.Json、正则、日志这些标准库为什么突然变得"又快又 AOT 友好"。</p>
+
+  <h2 id="why">为什么反射退位</h2>
+  <table>
+    <tr><th style="width:26%">反射的痛点</th><th>源生成器的回应</th></tr>
+    <tr><td>启动时扫描/构建元数据慢</td><td>编译期生成直调代码，零启动开销</td></tr>
+    <tr><td>错误推迟到运行时（属性名拼错、映射缺失）</td><td>生成前就分析类型，错误在编译期报</td></tr>
+    <tr><td>trimming/AOT 会裁掉反射需要的元数据</td><td>生成代码是普通静态代码，天然 AOT 兼容</td></tr>
+    <tr><td>难以调试（栈里全是 System.Reflection）</td><td>生成的是可见 .cs 文件，可跳转可断点</td></tr>
+  </table>
+
+  <h2 id="how">源生成器原理：三步 + 一个关键区分</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 工作流程（示意）</span></div>
+<pre><code>// 1) 你的代码加标记：
+[JsonSerializable(typeof(Order))]
+public partial class OrderJsonContext : JsonSerializerContext { }
+
+// 2) 生成器在编译期分析语法树，发现标记的 partial 类型；
+// 3) 向同一编译注入新的 .cs 源文件——把 partial 的"另一半"补出来：
+//    （生成内容：Order 的快读快写器、元数据、无反射的工厂注册）</code></pre>
+  </div>
+  <ul>
+    <li>生成的代码与手写代码<b>在同一编译里</b>，直接参与类型检查——不是"编译后再补 IL"（IL 织入/Fody 那条路），因此安全、可调试、增量构建友好。</li>
+    <li>IDE 里可以看到生成的文件（依赖项目的 Generated Files 节点），报错定位到生成的代码行。</li>
+    <li>现代生成器用增量 API（IIncrementalGenerator），只在相关语法变化时重算。</li>
+  </ul>
+
+  <h2 id="partial">partial 的演化线：为"两半合作"准备了 23 年</h2>
+  <table>
+    <tr><th style="width:16%">版本</th><th>能力</th><th>当时的搭档</th></tr>
+    <tr><td>C# 2</td><td><b>分部类/结构</b>：一个类型拆进多个文件</td><td>WinForms 设计器代码</td></tr>
+    <tr><td>C# 3</td><td><b>分部方法</b>：声明与实现分离（当时只能 void、私有）</td><td>设计器钩子</td></tr>
+    <tr><td>C# 9</td><td>分部方法升级：可加访问修饰符、可返回值</td><td>第一代生成器</td></tr>
+    <tr><td>C# 13</td><td><b>分部属性/索引器</b>：属性签名也可两半——生成器的标准接口</td><td>MVVM Toolkit 等</td></tr>
+    <tr><td>C# 14</td><td>分部事件与分部构造函数</td><td>新一代生成器</td></tr>
+  </table>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · partial property：你写一半，生成器写一半</span></div>
+<pre><code>public partial class ViewModel
+{
+    [ObservableProperty]
+    public partial string Name { get; set; }   // 你只写签名（C# 13+）
+}
+
+// 生成器补全另一半：
+// public partial class ViewModel
+// {
+//     private string? _name;
+//     public partial string Name
+//     {
+//         get =&gt; _name;
+//         set { _name = value; OnPropertyChanged(nameof(Name)); }
+//     }
+// }</code></pre>
+  </div>
+
+  <h2 id="extras">两块配套积木</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · file 局部类型（C# 11）</span></div>
+<pre><code>file sealed class OrderComparer : IComparer&lt;Order&gt;
+{
+    public int Compare(Order? a, Order? b) =&gt; …;
+}
+// 只在本编译单元可见：生成器的实现类、辅助类型不再污染命名空间，
+// 不同文件的私有实现类可以重名互不干扰</code></pre>
+  </div>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 泛型特性（C# 11）</span></div>
+<pre><code>public class ValidatorAttribute&lt;T&gt; : Attribute where T : IValidator { … }
+
+[Validator&lt;EmailValidator&gt;]
+public partial record User(string Email);
+
+// 生成器按泛型实参生成对应校验管线——以前反射+字典才能表达的东西
+// 现在是编译期的强类型标记</code></pre>
+  </div>
+  <p>还有一块实验性的<b>拦截器</b>（C# 12）：允许生成器按调用点位置把某个调用替换成直调实现——EF Core 用它把 LINQ 表达式在编译期翻译成预生成的 SQL 片段。属于前沿工具，新代码不必主动使用，但值得知道存在。</p>
+
+  <h2 id="eco">官方生态四件套（before / after）</h2>
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">反射路径（运行时开销 + AOT 不友好）</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 正则：运行时解析/编译
+var re = new Regex(@"^\d{3}-\d{4}$");
+
+// JSON：运行时反射成员
+JsonSerializer.Deserialize&lt;Order&gt;(json);
+
+// 日志：运行时解析模板
+_logger.LogInformation("订单 {Id} 已支付", id);</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">源生成路径（编译期就绪）</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public static partial class Patterns
+{
+    [GeneratedRegex(@"^\d{3}-\d{4}$")]      // 编译期生成状态机
+    public static partial partial Regex OrderId();
+}
+
+[JsonSerializable(typeof(Order))]            // 上下文生成
+public partial class AppJsonCtx : JsonSerializerContext { }
+JsonSerializer.Deserialize(json, AppJsonCtx.Default.Order);
+
+private static partial class Log
+{
+    [LoggerMessage(EventId = 1001, Level = LogLevel.Information,
+        Message = "订单 {Id} 已支付")]
+    public static partial void OrderPaid(ILogger logger, int id);
+}</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 取舍：什么时候不值得上源生成器</div>
+    <p>① <b>一次性动态场景</b>：插件加载、脚本宿主、真正运行时才确定的类型——反射是正解；② <b>增加构建复杂度</b>：每个生成器进编译管线，劣质生成器会拖慢 IDE；③ <b>生成代码的质量依赖作者</b>——劣质生成比反射更难救。<b>默认策略</b>：热路径 + 类型集合已知 → 源生成；类型集合未知 → 反射/Expression 缓存；两者都不行 → dynamic（ch09）。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① JSON 序列化统一走 JsonSerializerContext 源生成（Web 应用里 JsonSerializerOptions 加 TypeInfoResolver）；② 正则一律 [GeneratedRegex]；③ 高频日志用 [LoggerMessage]；④ MVVM 属性绑定用 partial property + 生成器；⑤ 生成器实现类用 file 类型隔离；⑥ 需要类型级元数据标记时用泛型特性，不再写 string 型 TypeName 特性；⑦ 发布 AOT 的项目把"反射清单"全部换成生成器路线。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

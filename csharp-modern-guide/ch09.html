@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dynamic 与 DLR：静态语言里的动态窗口</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch09">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第三部分 · 动态与异步</div>
+    <h1>dynamic 与 DLR：静态语言里的动态窗口</h1>
+    <div class="meta">对应原书第 11 章（C# 4 dynamic）· 延伸到 2020s 的"编译期替代方案"</div>
+  </div>
+
+  <p>dynamic 是 C# 历史上最"叛逆"的特性：变量类型推迟到运行时决定。它当年为 COM 互操作和脚本引擎而生，如今大部分初始场景已被更好的方案替代——所以本章的重心不是"怎么用"，而是<b>"什么时候必须用、什么时候千万别用、今天用什么替代"</b>。</p>
+
+  <h2 id="what">dynamic 改变了什么</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>object obj = "Hello";
+obj.Length;                 // ❌ 编译错误：object 没有 Length 成员
+
+dynamic d = "Hello";
+d.Length;                   // ✅ 编译通过；运行时才解析成员并调用
+                            // d = 42 时这行会在运行时抛 RuntimeBinderException
+
+// 方法参数、返回值也一样"动态"：
+dynamic result = Compute(); // 一切使用处的类型检查都被推迟</code></pre>
+  </div>
+  <p>背后的引擎是 <b>DLR（Dynamic Language Runtime）</b>：第一次动态调用时生成调用点缓存（binder + 缓存树），后续相同类型组合的调用走缓存，速度接近普通调用；但每次<b>新的</b>类型组合都要重新解析。所以 dynamic 不是"慢的反射"，而是"带缓存的延迟绑定"——<b>类型组合稳定时不太慢，类型组合多变时是真的慢</b>。</p>
+
+  <h2 id="scenes">历史上它解决的三个问题，今天的答案</h2>
+  <table>
+    <tr><th>当年的场景</th><th>2026 年的替代方案</th></tr>
+    <tr><td><b>COM 互操作</b>（Office 自动化等，接口签名诡异）</td><td>仅剩 Windows 桌面遗留场景仍会用；Office 加载项新代码多走 VSTO 类型化接口或 Microsoft Graph API</td></tr>
+    <tr><td><b>反射调用</b>（拿到 object 想调方法）</td><td>缓存委托（<code>Expression.Compile</code>）、接口抽象、或<b>源生成器</b>在编译期生成强类型代码——零运行时解析成本</td></tr>
+    <tr><td><b>动态 JSON</b>（结构未知，直接 obj.Prop）</td><td>Newtonsoft 的 JObject 仍是 dynamic 风格；System.Text.Json 的 <code>JsonNode</code> 提供 <code>node["prop"]</code> 索引式访问；结构稳定后立刻定义 record 反序列化（ch05）</td></tr>
+    <tr><td><b>脚本/REPL 交互</b>（如与 IronPython 互操作）</td><td>场景仍在，dynamic 依旧是正解之一</td></tr>
+  </table>
+
+  <h2 id="cost">dynamic 的真实代价</h2>
+  <ul>
+    <li><b>编译期保护归零</b>：拼写错误、签名变更、null 传播——全部推迟到运行时才炸，重构工具（重命名、查找引用）对 dynamic 边界基本失明。</li>
+    <li><b>类型传染</b>：dynamic 参与的<b>整个表达式</b>都变动态，静态检查沿着赋值链扩散出去。</li>
+    <li><b>异常体验差</b>：RuntimeBinderException 的报错信息远不如编译器错误友好。</li>
+    <li><b>AOT 不友好</b>： Native AOT / trim 环境下动态绑定所需元数据可能被裁剪，运行时直接失效。</li>
+  </ul>
+
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">动态 JSON：dynamic 风格</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>dynamic payload = JsonConvert.DeserializeObject(json);
+string city = payload.address.city;      // 运行时才解析
+int zip   = payload.address.zip;         // 字段名错了？
+                                         // 运行时才炸，且报错难读</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">现代：强类型 + 编译期检查</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public record Address(string City, string Zip);
+public record Payload(string Name, Address Address);
+
+var payload = JsonSerializer.Deserialize&lt;Payload&gt;(json)!;
+string city = payload.Address.City;      // 拼写错误编译期就报
+// 真正结构不明的场景才用 JsonNode：
+var node = JsonNode.Parse(json)!;
+string city2 = node["address"]!["city"]!.GetValue&lt;string&gt;();</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout note">
+    <div class="co-title">💡 一条分界线</div>
+    <p><b>"编译期知道形状"的东西永远不要用 dynamic。</b>dynamic 只该出现在"运行时才知道形状"的窄缝里：真正的动态脚本对象、动态语言互操作、极少数反射缓存内部实现。而且这些窄缝里的 dynamic 应该被封装——<b>动态性不许逃出它所在的类</b>，对外仍暴露静态接口。</p>
+  </div>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 取舍总结</div>
+    <p>dynamic 换来的是"写起来快"，付出的是"错了跑起来才知道"。在 2010 年（无好的 JSON 反序列化、COM 遍地、无源生成器）这笔交易在很多场景划算；在 2026 年，绝大多数当年划算的场景都有了静态、快速、可重构的替代。今天 review 到 dynamic，默认态度应该是<b>要求提供替代方案的理由</b>，而不是放行。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① JSON/配置 → record 强类型反序列化；结构确实未知 → JsonNode；② 反射调用 → 缓存委托或源生成器；③ COM 自动化 → 类型化 API；④ 万不得已用 dynamic 时：封装在类内部 + 边界处转静态类型 + 加防御性判空；⑤ 新项目构建里配 Roslyn 分析器（如 BAN0001 类规则）对 dynamic 提出警告也是常见团队规范。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

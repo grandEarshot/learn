@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>低层与并发特性集</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch19">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第六部分 · 编译期与低层</div>
+    <h1>低层与并发特性集</h1>
+    <div class="meta">Lock（C# 13）· 索引与范围（C# 8）· UTF-8 字符串（C# 11）· checked 运算符 · 静态 lambda 与 C# 13/14 杂项</div>
+  </div>
+
+  <p>这一章收录一组"精确工具"：单独看都不大，但每一个都对应一类真实问题的<b>官方标准答案</b>。它们分散在原书之后的版本里，合并讲解反而更清楚。</p>
+
+  <h2 id="lock">System.Threading.Lock：锁的正确姿势入语言 <span class="vbadge">C# 13</span></h2>
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">旧世界：锁 object</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>private readonly object _gate = new();
+lock (_gate) { … }
+
+// 三个经典反模式编译器都不拦：
+lock (this) { … }            // 外部也能锁住你的实例 → 死锁
+lock (typeof(Order)) { … }   // 锁 Type，全进程共享
+lock ("gate") { … }          // 字符串驻留，等于锁全局</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">新世界：专用 Lock 类型</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp · .NET 9+</span></div>
+<pre><code>private readonly Lock _gate = new();
+lock (_gate) { … }           // 编译器识别 Lock 走专用快路径
+
+// 显式作用域（lock 语句的等价展开）：
+using (_gate.EnterScope())
+{
+    …
+}
+
+// 误用直接编译错误：
+// Monitor.Enter(_gate)  ❌ Lock 类型不接受 Monitor API</code></pre>
+      </div>
+    </div>
+  </div>
+  <p>收益三层：① 性能——Lock 有专用实现，避免 Monitor 的对象头同步块开销；② 类型安全——"锁什么"从任意 object 收窄为 Lock，<code>lock(this)</code> 这类反模式在类型层面就写不出来；③ 语义清晰——字段声明 <code>readonly Lock</code> 自解释。注意它只在 .NET 9+ 可用，且锁内不能 await（跟旧锁一样）。</p>
+
+  <h2 id="ranges">索引与范围：^ 和 .. 的完整语义 <span class="vbadge">C# 8</span></h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>int[] a = [10, 20, 30, 40, 50];
+a[^1];          // 50 —— ^n 表示"从尾部数第 n 个"，^0 无效（= length，越界）
+a[^2..];        // [40, 50] —— 从倒数第二个到末尾
+a[1..^1];       // [20, 30, 40] —— 去头去尾
+a[..3];         // [10, 20, 30] —— 省略起点 = 0
+
+string s = "Hello, C#";
+s[^2..];        // "C#"
+
+// 本质：编译成 Index/Range 类型 + "支持模式"：
+// 一个类型只要有 int Length/Count 属性 + Slice(int,int) 方法（或实现 Span 式切片），
+// 就自动获得 ^/.. 语法 —— 你自己的集合类型也能直接支持</code></pre>
+  </div>
+  <div class="callout note">
+    <div class="co-title">💡 与 Substring 的本质区别</div>
+    <p>对数组/Span 来说切片是<b>零拷贝视图</b>（ch14）；对 string 来说 <code>s[1..4]</code> 会分配新字符串（和 Substring 一样）。所以："集合取片段"用范围语法替代手写 for + 偏移计算；"字符串高频切片"记得走 <code>AsSpan()[..]</code>。</p>
+  </div>
+
+  <h2 id="u8">UTF-8 字符串字面量 <span class="vbadge">C# 11</span></h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>ReadOnlySpan&lt;byte&gt; marker = "PING"u8;       // 编译期就是 UTF-8 字节序列
+if (buffer.StartsWith(marker)) { … }
+
+// 为什么存在：网络协议、HTTP 头、JSON 文件的"原生形态"是 UTF-8 字节；
+// 而 string 是 UTF-16。旧路径：
+//   string s = "PING";  Encoding.UTF8.GetBytes(s)   —— 运行时转换 + 分配
+// u8 把转换挪到编译期，热路径零分配。与原始字符串组合：
+ReadOnlySpan&lt;byte&gt; header = """
+    POST /orders HTTP/1.1
+    Content-Type: application/json
+    """u8;</code></pre>
+  </div>
+  <p>限制：需要目标类型是 ReadOnlySpan&lt;byte&gt;/byte[] 等（<code>var x = "a"u8</code> 不行）；带非 ASCII 字符时按 UTF-8 编码规则处理。它属于 ch14 Span 生态的字符串分支。</p>
+
+  <h2 id="checked">checked 运算符与溢出 <span class="vbadge">C# 11 增强</span></h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>int x = int.MaxValue;
+// x + 1;                      // 默认：静默回绕成负数
+checked { var y = x + 1; }     // 抛 OverflowException
+var z = unchecked(x + 1);      // 显式关闭检查
+
+// C# 11：自定义运算符也能声明 checked 版本，泛型数学（ch03）配套
+public static int operator checked +(int a, int b) =&gt; throw new OverflowException();</code></pre>
+  </div>
+  <p>默认 unchecked 是性能取向；金额、库存、ID 累加等"溢出即事故"的计算放 checked 块（或全局 <code>&lt;CheckForOverflowUnderflow&gt;true</code>，Debug 构建）。</p>
+
+  <h2 id="lambdas">静态 lambda 与 C# 13/14 杂项</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 静态 lambda（C# 9）：声明"不捕获任何变量"
+var prize = users.Select(static u =&gt; u.Score * 2);
+// 编译器强制检查：忘写 static 但引用了局部变量 → 编译错误
+// 价值：热路径上明确杜绝闭包分配；评审时一眼看出"这是纯函数"</code></pre>
+  </div>
+  <table>
+    <tr><th style="width:30%">特性</th><th>版本</th><th>一句话用法</th></tr>
+    <tr><td><code>'\e'</code> 转义</td><td>C# 13</td><td>ESC 字符（\u001B）终于有了字面量，终端控制序列代码可读</td></tr>
+    <tr><td>重载解析优先级</td><td>C# 13</td><td><code>[OverloadResolutionPriority(1)]</code>：库作者让 Span 重载优先于数组重载被选中（解决"加新重载破坏旧调用"）</td></tr>
+    <tr><td>nameof 未绑定泛型</td><td>C# 14</td><td><code>nameof(List&lt;&gt;)</code> == "List"，与重命名工具联动，告别手写类型名常量</td></tr>
+    <tr><td>用户自定义复合赋值</td><td>C# 14</td><td>实例方法 <code>public void operator +=(T other)</code> 直接定制 +=，不必经过 + 的返回副本</td></tr>
+    <tr><td>空条件赋值</td><td>C# 14</td><td><code>point?.X = 10</code>（详见 <a href="ch04.html">ch04</a>）</td></tr>
+    <tr><td>一等 Span 转换</td><td>C# 14</td><td>数组/TSpan 与 Span 之间隐式转换进泛型 API（详见 <a href="ch14.html">ch14</a>）</td></tr>
+  </table>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 这一章特性的共同取舍逻辑</div>
+    <p>它们都是<b>"把错误从运行时挪到编译期，把开销从运行时挪到编译期/类型系统"</b>：Lock 把"锁错对象"变成类型错误；checked 把溢出从静默变显式；静态 lambda 把"意外闭包"变成编译错误；u8 把编码转换挪到编译期。使用原则照旧：<b>业务代码用默认值（object 锁也能跑），这些精确工具用在并发热点、性能热点与审计敏感路径</b>。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① .NET 9+ 项目锁一律 Lock 类型；② 集合片段用 ^/..，自定义集合实现 Length+Slice 即可接入；③ 协议/IO 热路径用 "..."u8；④ 数值安全关键处 checked；⑤ LINQ 投影热路径加 static；⑥ 库作者改重载族时用 OverloadResolutionPriority 而不是删旧重载；⑦ 这些工具"按需取用"，业务代码不必炫技。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

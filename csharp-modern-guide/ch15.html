@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>程序的最小形态</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch15">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第五部分 · 程序形态与扩展</div>
+    <h1>程序的最小形态</h1>
+    <div class="meta">C# 9/10 的"减法"主线：顶级语句、目标类型 new、协变返回、文件范围命名空间、全局 using</div>
+  </div>
+
+  <p>C# 9 和 10 这两个版本有一条清晰的主线：<b>让"程序的骨架"不再打扰"程序的逻辑"</b>。Main 样板、双层命名空间缩进、满屏 using——这些与业务无关的仪式感被逐一拆掉。这一章把这条线讲透，并给出 2026 年的项目文件标配。</p>
+
+  <h2 id="program">Program.cs 的三代形态</h2>
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">C# 1–8：十行仪式三行业务</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>using System;
+
+namespace Acme.Orders
+{
+    public class Program
+    {
+        public static void Main(string[] args)
+        {
+            Console.WriteLine("Hello");
+        }
+    }
+}</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">C# 9 顶级语句：逻辑直接开写</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>Console.WriteLine("Hello");
+// 编译器生成隐式入口：
+// static void Main(string[] args)
+//     =&gt; 你的顶级语句们（args 可用）</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <p>ASP.NET Core 的演化更夸张：从 Startup.cs（ConfigureServices + Configure 两阶段）到 C# 9/10 之后的<b>最小托管模型</b>——整个应用骨架缩进十几行：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 最小托管（.NET 6+ 事实标准）</span></div>
+<pre><code>var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddSingleton&lt;IOrderRepo, SqlOrderRepo&gt;();
+
+var app = builder.Build();
+app.MapGet("/orders/{id:int}", async (int id, IOrderRepo repo, CancellationToken ct)
+    =&gt; Results.Ok(await repo.FindAsync(id, ct)));
+app.Run();</code></pre>
+  </div>
+
+  <h2 id="toplevel">顶级语句细则（容易踩的规则）</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>using Acme.Infrastructure;          // using 在最前
+
+var result = await FetchAsync();     // await 直接可用
+if (args.Length == 0) { ShowUsage(); return 1; }   // return int = 退出码
+await RunAsync(args);                // args 就是命令行参数
+
+// 类型与命名空间声明必须放在顶级语句之后：
+class CacheWarmer { … }              // "顶级类型"：进全局命名空间
+static async Task RunAsync(string[] a) { … }   // 局部函数直接写在语句后面</code></pre>
+  </div>
+  <ul>
+    <li><b>顺序规则</b>：using → 顶级语句 → 类型/命名空间声明。顶级语句里声明的类不套命名空间，因此<b>多文件项目里顶级类型容易撞名</b>——正式项目建议入口文件只留语句，类型放进有命名空间的普通文件。</li>
+    <li><b>入口唯一</b>：写了顶级语句就不能再手写 Main（否则 CS8802）；反过来，声明了 Main 的类里也不能有顶级语句。</li>
+    <li><b>适用边界</b>：控制台、服务、Minimal API、教学与脚本场景。WinForms/WPF 模板仍需要显式 Main（[STAThread]、设计器生成的入口），库项目根本没有入口。</li>
+  </ul>
+
+  <h2 id="target-new">目标类型 new：右边不用再念一遍左边</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 9</span></div>
+<pre><code>Dictionary&lt;string, List&lt;int&gt;&gt; map = new();       // 左边已声明类型，右边 new() 即可
+Order[] pending = Array.Empty&lt;Order&gt;();
+
+Point p = goLeft ? new(1, 2) : new(3, 4);         // 三元里也认目标类型
+EventHandler&lt;Args&gt; handler = new(OnEvent);        // 委托目标类型
+
+// 不能用：var x = new();  —— var 的右边必须自己说明类型</code></pre>
+  </div>
+  <p>它与 <code>var</code> 是一对互补：<b>var 让左边省略，目标类型 new 让右边省略</b>。团队规范通常二选一作为默认风格：字段/公共 API 用目标类型 new（读时看左边声明），局部短命变量用 var。</p>
+
+  <h2 id="covariant">协变返回类型：override 可以"返回得更具体"</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 9</span></div>
+<pre><code>abstract class Repo&lt;T&gt;
+{
+    public abstract T CloneCore();
+    public abstract Repo&lt;T&gt; CloneRepo();
+}
+
+class UserRepo : Repo&lt;User&gt;
+{
+    public override User CloneCore() =&gt; new();        // 以前只能返回 object
+    public override UserRepo CloneRepo() =&gt; new();    // 返回类型可以更派生！
+}</code></pre>
+  </div>
+  <p>它消灭了两类常见丑代码：① <code>Clone</code>/<code>Copy</code> 家族的"返回 object 再强转"；② Builder/自引用泛型（<code>where T : Builder&lt;T&gt;</code> 那套）里的自我类型返回。注意约束：重写的返回类型必须比基类<b>更派生</b>且至少同样可访问；参数类型不能变（那是重载不是重写）。</p>
+
+  <h2 id="filescoped">文件范围命名空间：少一整层缩进</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 10</span></div>
+<pre><code>namespace Acme.Orders.Services;      // 分号结尾，整个文件都在这个命名空间
+
+public class OrderValidator { … }    // 顶层书写，不再缩进
+
+// 规则：同一文件不能混用两种写法；一个文件最多一个文件范围命名空间
+// 现代模板（ASP.NET Core 等）生成的新文件全部默认这种风格</code></pre>
+  </div>
+  <p>纯粹是可读性改动，但收益意外地大：业务代码整体左移一层，diff 噪音减少，尤其是重构命名空间层级时不再牵动全文件缩进。</p>
+
+  <h2 id="usings">全局 using 与 ImplicitUsings</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 两种声明位置</span></div>
+<pre><code>// 方式一：专门的 GlobalUsings.cs
+global using Acme.Contracts;
+global using static Acme.MathUtils;
+
+// 方式二：项目文件统一管理（可被编辑器工具识别）
+// &lt;ItemGroup&gt;
+//   &lt;Using Include="Acme.Contracts" /&gt;
+//   &lt;Using Remove="System.Net.Http" /&gt;
+// &lt;/ItemGroup&gt;</code></pre>
+  </div>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">XML · ImplicitUsings 的隐式清单</span></div>
+<pre><code>&lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+// 普通 SDK 自动引入：System、System.Collections.Generic、System.IO、
+//   System.Linq、System.Net.Http、System.Threading、System.Threading.Tasks
+// ASP.NET Core SDK 再加：Microsoft.AspNetCore.Builder/Routing/Http、
+//   Microsoft.Extensions.*（DI/配置/日志）、System.Threading.Channels 等</code></pre>
+  </div>
+  <div class="callout note">
+    <div class="co-title">💡 取舍：隐式 using 的两面</div>
+    <p>支持：文件头 15 行样板归零，新增命名空间一处配置全项目生效。<br>反对：新人看到 <code>File.ReadAllText</code> 不知道来自哪（IDE 一键可查）；跨项目复制文件时编译失败率高。<br><b>现代共识</b>：ImplicitUsings 开（SDK 隐式部分是"每个项目必然要的"），团队自有命名空间用 csproj Using 显式管理；个别项目要求"文件内可追溯"时用 GlobalUsings.cs 而不是散落各文件的局部 using。</p>
+  </div>
+
+  <h2 id="csproj">现代 csproj 全览（2026 标配）</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">XML</span></div>
+<pre><code>&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net10.0&lt;/TargetFramework&gt;       &lt;!-- 偶数版本是 LTS --&gt;
+    &lt;Nullable&gt;enable&lt;/Nullable&gt;                       &lt;!-- ch04 --&gt;
+    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+    &lt;TreatWarningsAsErrors&gt;true&lt;/TreatWarningsAsErrors&gt;
+    &lt;EnforceCodeStyleInBuild&gt;true&lt;/EnforceCodeStyleInBuild&gt;  &lt;!-- .editorconfig 纳入构建 --&gt;
+    &lt;LangVersion&gt;&lt;/LangVersion&gt;                       &lt;!-- 留空=跟随 TFM，勿手写 --&gt;
+  &lt;/PropertyGroup&gt;
+&lt;/Project&gt;</code></pre>
+  </div>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 这批"减法"特性的取舍总结</div>
+    <p>顶级语句/目标类型 new/文件范围命名空间都是<b>零运行时成本、纯编译期</b>的改动，风险极低，唯一代价是团队需要统一风格（混用两种命名空间写法、Main 与顶级语句共存会造成困惑）。<b>协变返回</b>是唯一的语义性特性：重写签名变化后，"通过基类引用调用"拿到派生类型——依赖该行为的设计要写测试；且它与序列化/反射框架交互时，注意"实际返回类型"可能比声明类型更派生。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 入口用顶级语句 + 最小托管，类型入普通文件；② csproj 按本章模板全开；③ 目标类型 new 用于字段与公共声明，var 用于局部；④ 需要"返回 this 更具体"的继承体系用协变返回，不再造泛型自引用；⑤ 新文件一律文件范围命名空间；⑥ 隐式 using 开，团队命名空间进 csproj。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

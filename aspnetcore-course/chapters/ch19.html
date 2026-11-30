@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 19 章 静态文件 · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch19" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#c2402a"></span>第 5 篇 · 中间件</span>
+    <h1><span class="chnum" style="background:#c2402a">19</span>静态文件</h1>
+    <p class="lede">第 5 篇的第一个中间件。用四个中间件搭出一个功能完备的文件服务器：StaticFiles（内容）、DirectoryBrowser（目录列表）、DefaultFiles（默认页）、FileServer（三合一）。顺带揭秘 HTTP 世界的条件请求（If-Modified-Since / ETag）与区间请求（Range）。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P682–707</span><span class="chip">#StaticFileMiddleware</span><span class="chip">#ETag</span><span class="chip">#Range</span></div>
+  </div>
+
+  <h2 id="s191"><span class="sec-no">19.1</span>搭建文件服务器</h2>
+  <pre><code class="lang-cs">var builder = WebApplication.CreateBuilder(args);   // WebRoot 默认 = wwwroot
+builder.Services.AddDirectoryBrowser();              // 启用目录浏览需要
+
+var app = builder.Build();
+
+app.UseDefaultFiles();        // ① 命中 "/" 时改写为 /index.html（须在 StaticFiles 前）
+app.UseStaticFiles();         // ② 提供文件内容
+app.UseDirectoryBrowser();    // ③ 目录请求返回目录列表页
+app.UseFileServer();          // 或 ④ 三合一（= DefaultFiles + StaticFiles + DirectoryBrowser）
+app.Run();</code></pre>
+  <ul class="face">
+    <li><b>发布物理文件</b>：默认只服务 wwwroot；通过 <code>UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(path), RequestPath = "/assets" })</code> 挂载任意目录到任意 URL 前缀。</li>
+    <li><b>呈现目录结构</b>：DirectoryBrowserMiddleware 对目录请求渲染 HTML 列表（生产环境慎开——泄露目录结构）。</li>
+    <li><b>显示默认页面</b>：DefaultFilesMiddleware 只是<b>改写 URL</b>，真正取文件的还是 StaticFileMiddleware——所以注册顺序必须在前。</li>
+    <li><b>映射媒体类型</b>：FileExtensionContentTypeProvider 维护扩展名 → MIME 映射表；未知扩展名默认 404，可自定义 <code>{ ".apk", "application/vnd.android.package-archive" }</code>。</li>
+  </ul>
+
+  <h2 id="s192"><span class="sec-no">19.2</span>处理文件请求</h2>
+  <h3>19.2.1 条件请求</h3>
+  <pre><code class="lang-cs">// StaticFileMiddleware 内部的条件请求协议（RFC 7232）
+// 请求：If-Modified-Since: Wed, 21 Oct 2025 07:28:00 GMT
+//        If-None-Match: "ETag值"
+// 命中：304 Not Modified（省去响应体传输）
+// ETag 生成：EntityTagHeaderValue.Parse("\"" + 内容哈希 + "\"")（fileInfo 实现）</code></pre>
+  <h3>19.2.2 区间请求</h3>
+  <pre><code class="lang-cs">// 请求：Range: bytes=0-1023
+// 响应：206 Partial Content + Content-Range: bytes 0-1023/65535
+// 这正是 <video> 拖动进度条、断点续传的底层支持——StaticFileMiddleware 原生支持单区间</code></pre>
+  <h3>19.2.3 StaticFileMiddleware 执行流程</h3>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "StaticFileMiddleware 的处理流程",
+      "svg": "<svg viewBox='0 0 900 320' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='in'><rect class='node-box' x='30' y='130' width='150' height='60' rx='12'/><text class='node-label' x='105' y='158' text-anchor='middle'>GET /img/a.png</text></g><g data-id='chk'><rect class='node-box' x='240' y='120' width='170' height='80' rx='12'/><text class='node-label' x='325' y='150' text-anchor='middle'>方法/路径/类型检查</text><text class='node-sub' x='325' y='172' text-anchor='middle'>GET/HEAD · 匹配 RequestPath</text></g><g data-id='get'><rect class='node-box' x='470' y='120' width='170' height='80' rx='12'/><text class='node-label' x='555' y='150' text-anchor='middle'>FileProvider.GetFileInfo</text><text class='node-sub' x='555' y='172' text-anchor='middle'>（第 4 章的文件系统）</text></g><g data-id='miss'><rect class='node-box' x='700' y='120' width='170' height='80' rx='12'/><text class='node-label' x='785' y='150' text-anchor='middle'>不存在 → next()</text><text class='node-sub' x='785' y='172' text-anchor='middle'>交给后续中间件</text></g><g data-id='cond'><rect class='node-box' x='470' y='240' width='170' height='60' rx='12'/><text class='node-label' x='555' y='268' text-anchor='middle'>条件请求检查</text></g><g data-id='ok'><rect class='node-box node-accent' x='240' y='240' width='170' height='60' rx='12' fill='#fff6f2'/><text class='node-label' x='325' y='268' text-anchor='middle'>200/304/206 输出</text></g><path data-id='f1' class='flow' d='M180,160 H240' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M410,160 H470' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M640,160 H700' marker-end='url(#ar-g)'/><path data-id='f4' class='flow' d='M555,200 V240' marker-end='url(#ar-g)'/><path data-id='f5' class='flow' d='M470,270 H410' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 进入中间件", "d": "先做快速判断：方法必须是 GET/HEAD；URL 能否映射到已挂载的 FileProvider 与 RequestPath 前缀。", "lit": ["in", "chk"], "hot": ["f1"] },
+        { "t": "② 查找文件", "d": "调用 IFileProvider.GetFileInfo(path)——静态文件中间件建立在第 4 章的抽象文件系统之上（可服务内嵌资源）。", "lit": ["chk", "get"], "hot": ["f2"] },
+        { "t": "③ 不存在即放行", "d": "文件不存在或不可读时，中间件<b>不处理</b>，调用 next() 让管道继续——静态文件永远不阻塞动态路由。", "lit": ["get", "miss"], "hot": ["f3"] },
+        { "t": "④ 条件请求判定", "d": "If-None-Match 优先于 If-Modified-Since；命中返回 304，附上 ETag 与 Last-Modified。", "lit": ["get", "cond"], "hot": ["f4"] },
+        { "t": "⑤ 输出内容", "d": "200 全量（Content-Type 来自 MIME 映射）、206 区间、304 空体；响应头 OnStarting 时才真正开始传输。", "lit": ["cond", "ok"], "hot": ["f5"] }
+      ]
+    }
+    </script>
+  </div>
+
+  <h2 id="s193"><span class="sec-no">19.3</span>处理目录请求</h2>
+  <table style="width:100%">
+    <tr><th>中间件</th><th>触发条件</th><th>行为</th></tr>
+    <tr><td><code>DirectoryBrowserMiddleware</code></td><td>URL 指向目录</td><td>枚举 IDirectoryContents 渲染 HTML 列表</td></tr>
+    <tr><td><code>DefaultFilesMiddleware</code></td><td>URL 以 "/" 结尾</td><td>按列表（index.html/default.htm…）改写 Path 后放行</td></tr>
+    <tr><td><code>FileServerMiddleware</code></td><td>—</td><td>组合以上三者 + EnableDirectoryBrowsing 开关</td></tr>
+  </table>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>UseDefaultFiles 为什么必须注册在 UseStaticFiles 之前？颠倒会发生什么？</div><div class="qa-a"><b>参考答案</b>　DefaultFiles 只做“URL 改写”（/ → /index.html）而不输出内容；StaticFiles 才真正取文件。颠倒后 StaticFiles 先执行：/ 不对应具体文件直接放行（最终 404），默认页改写永远没机会执行——中间件顺序即执行顺序的典型例证。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>条件请求的 304 是依据什么判定的？区间请求支撑了哪些日常场景？</div><div class="qa-a"><b>参考答案</b>　依据 If-None-Match（ETag，优先）与 If-Modified-Since（Last-Modified）：资源未变化时返回 304 空体，省去内容传输。区间请求（Range: bytes=0-1023 → 206 Partial Content）支撑视频拖动进度条、断点续传与大文件分段下载。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>StaticFileMiddleware 查不到文件时为什么“放行”而不是返回 404？</div><div class="qa-a"><b>参考答案</b>　静态文件中间件的原则是不阻塞动态路由：URL 可能本来就该由路由/终结点处理（/orders/1 也是合法路径）。只有当请求穿过整个管道仍无人响应时，框架尾部才统一返回 404。这让“静态资源与动态路由共存”成为默认行为。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="q-title">✍️ 自测：UseDefaultFiles() 与 UseStaticFiles() 的顺序颠倒了会怎样？</div>
+    <label class="q-opt">A. 没影响</label>
+    <label class="q-opt">B. 默认页直接 500</label>
+    <label class="q-opt">C. 静态文件中间件先执行：URL "/" 不对应具体文件 → 404，默认页改写永远没机会执行</label>
+    <div class="q-exp">答案 C。DefaultFiles 只做“URL 改写”而不输出内容，它必须排在 StaticFiles 之前让改写后的 URL 被后者消费。中间件的注册顺序决定执行顺序——这是第 5 篇反复出现的主题。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>静态文件服务“按路径找文件”，路由则“按模式匹配 URL”。第 20 章深入终结点路由——Minimal API 与 MVC 共用的调度中枢。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

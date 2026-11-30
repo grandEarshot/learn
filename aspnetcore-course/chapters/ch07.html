@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 7 章 诊断日志（上） · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch07" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#5b54b8"></span>第 2 篇 · 基础框架</span>
+    <h1><span class="chnum" style="background:#5b54b8">07</span>诊断日志（上）</h1>
+    <p class="lede">在统一的 ILogger 模型出现之前，.NET 已经积累了四代诊断设施：Debugger 调试日志、TraceSource 跟踪日志、EventSource 事件日志与 DiagnosticSource 诊断日志。框架的日志体系（第 8、9 章）兼容并包地整合了它们。本章逐一体验这四种“日志前传”。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P210–259</span><span class="chip">#Debug</span><span class="chip">#TraceSource</span><span class="chip">#EventSource</span><span class="chip">#DiagnosticSource</span></div>
+  </div>
+
+  <h2 id="s71"><span class="sec-no">7.1</span>各种诊断日志形式</h2>
+  <table style="width:100%">
+    <tr><th>形式</th><th>类型</th><th>输出目标</th><th>典型工具</th></tr>
+    <tr><td>调试日志</td><td><code>System.Diagnostics.Debug</code></td><td>调试器输出窗口</td><td>Visual Studio / DbgView</td></tr>
+    <tr><td>跟踪日志</td><td><code>TraceSource</code></td><td>任意注册的 Listener（文件/控制台…）</td><td>Sysinternals / 自定义 Listener</td></tr>
+    <tr><td>事件日志</td><td><code>EventSource</code></td><td>ETW（Event Tracing for Windows）/ PerfView</td><td>PerfView / dotnet-trace / LTTng</td></tr>
+    <tr><td>诊断日志</td><td><code>DiagnosticSource</code></td><td>进程内观察者（不跨进程）</td><td>OpenTelemetry / Application Insights</td></tr>
+  </table>
+
+  <h2 id="s72"><span class="sec-no">7.2</span>Debugger 调试日志</h2>
+  <pre><code class="lang-cs">Debugger.Log(1, "App", "应用启动\n");   // 输出到调试器
+Debug.WriteLine("Hello Debug");           // DEBUG 条件编译
+Debug.Assert(value != null, "value 不能为 null");</code></pre>
+  <ul class="face">
+    <li><code>Debug</code> 类的方法编译进 <b>[Conditional("DEBUG")]</b> 的调用点——Release 版本里这些调用被<b>整个移除</b>。</li>
+    <li><code>Debugger.Log</code> 的第一参数是严重级别（0 最重要），第二个是类别名；没有调试器时输出被丢弃。</li>
+  </ul>
+
+  <h2 id="s73"><span class="sec-no">7.3</span>TraceSource 跟踪日志</h2>
+  <h3>7.3.1 跟踪日志模型三要素</h3>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "TraceSource 模型三要素",
+      "svg": "<svg viewBox='0 0 900 300' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='src'><rect class='node-box node-accent' x='40' y='110' width='220' height='80' rx='12' fill='#fff6f2'/><text class='node-label' x='150' y='145' text-anchor='middle'>TraceSource（信源）</text><text class='node-sub' x='150' y='168' text-anchor='middle'>TraceInformation/TraceError</text></g><g data-id='sw'><rect class='node-box' x='340' y='110' width='220' height='80' rx='12'/><text class='node-label' x='450' y='145' text-anchor='middle'>SourceSwitch（开关）</text><text class='node-sub' x='450' y='168' text-anchor='middle'>Level: Off/Error/Warning/Info…</text></g><g data-id='lst'><rect class='node-box' x='640' y='40' width='220' height='70' rx='12'/><text class='node-label' x='750' y='70' text-anchor='middle'>ConsoleTraceListener</text><text class='node-sub' x='750' y='92' text-anchor='middle'>WriteLineIf…</text></g><g data-id='lst2'><rect class='node-box' x='640' y='130' width='220' height='70' rx='12'/><text class='node-label' x='750' y='160' text-anchor='middle'>XmlWriterTraceListener</text><text class='node-sub' x='750' y='182' text-anchor='middle'>输出结构化 XML</text></g><g data-id='lst3'><rect class='node-box' x='640' y='220' width='220' height='70' rx='12'/><text class='node-label' x='750' y='250' text-anchor='middle'>自定义 Listener</text><text class='node-sub' x='750' y='272' text-anchor='middle'>写库 / 上报 / 过滤</text></g><path data-id='f1' class='flow' d='M260,150 H340' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M560,135 H640,V75' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M560,150 H640' marker-end='url(#ar-g)'/><path data-id='f4' class='flow' d='M560,165 H640,V255' marker-end='url(#ar-g)'/><path data-id='skip' class='flow' d='M450,190 V250 H640' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 信源 TraceSource", "d": "应用调用 <code>source.TraceInformation(...)</code> / TraceError 等方法产生跟踪记录，记录携带级别、类别与消息。", "lit": ["src"], "hot": [] },
+        { "t": "② 开关 SourceSwitch", "d": "信源先问开关“这个级别放行吗”——<code>switch.Level = SourceLevels.Warning</code> 时只有 Warning 及以上会继续传递。", "lit": ["src", "sw"], "hot": ["f1"] },
+        { "t": "③ 分发到监听器", "d": "通过开关的消息会被广播给<b>所有</b>注册的 TraceListener——输出目标由此解耦。", "lit": ["sw", "lst", "lst2", "lst3"], "hot": ["f2", "f3", "f4"] },
+        { "t": "④ Listener 自己再过滤", "d": "每个 Listener 还有独立的 Filter 属性，可以更细粒度地丢弃记录（消息被开关放行但被 Listener 过滤）。", "lit": ["lst3"], "hot": ["skip"] }
+      ]
+    }
+    </script>
+  </div>
+  <pre><code class="lang-cs">var source = new TraceSource("App.Tracer", SourceLevels.All);
+source.Switch = new SourceSwitch("App.Switch", "Information");
+source.Listeners.Add(new ConsoleTraceListener());
+source.TraceInformation("订单 {0} 已提交", orderId);   // Verbose
+source.TraceEvent(TraceEventType.Error, 1, "支付失败"); // Event 型
+source.Flush();</code></pre>
+  <h3>7.3.2 预定义 TraceListener</h3>
+  <ul class="face">
+    <li><code>ConsoleTraceListener</code>：控制台；<code>TextWriterTraceListener</code>：任意 TextWriter/文件。</li>
+    <li><code>XmlWriterTraceListener</code>：结构化 XML（.svclog 可用 Service Trace Viewer 打开）。</li>
+    <li><code>DelimitedListTraceListener</code>：分隔符文本；<code>EventLogTraceListener</code>：Windows 事件日志。</li>
+  </ul>
+  <h3>7.3.3 Trace 静态类</h3>
+  <p><code>Trace.WriteLine(...)</code> 是一个“全局默认 TraceSource”的便捷入口，同样受 TraceSwitch/Listener 控制，与 Debug 一样被 [Conditional("TRACE")] 控制。</p>
+
+  <h2 id="s74"><span class="sec-no">7.4</span>EventSource 事件日志</h2>
+  <pre><code class="lang-cs">[EventSource(Name = "MyCompany-MyApp")]
+public sealed class AppEventSource : EventSource
+{
+    public static readonly AppEventSource Log = new();
+    [Event(1, Level = EventLevel.Informational, Message = "订单 {0} 已提交")]
+    public void OrderSubmitted(string orderId) =&gt; WriteEvent(1, orderId);
+}
+
+// 订阅（进程内）
+class MyListener : EventListener
+{
+    protected override void OnEventSourceCreated(EventSource s) { if (s.Name == "MyCompany-MyApp") EnableEvents(s, EventLevel.Informational); }
+    protected override void OnEventWritten(EventWrittenEventArgs e) { Console.WriteLine(e.Payload[0]); }
+}</code></pre>
+  <ul class="face">
+    <li>EventSource 的目标是 <b>ETW/EventPipe</b>：高性能、跨进程、由系统级工具（PerfView、dotnet-trace）采集，进程外零侵入。</li>
+    <li>“活动跟踪”用 <code>StartActivity/StopActivity</code>（内部基于 Activities），PerfView 中可看到嵌套的时间线。</li>
+    <li>方法必须直接调用 WriteEvent（参数打包进 payload），不能有中间逻辑——这是 EventSource 的硬约束。</li>
+  </ul>
+
+  <h2 id="s75"><span class="sec-no">7.5</span>DiagnosticSource 诊断日志</h2>
+  <p>EventSource 面向“进程外采集”，DiagnosticSource 面向<b>进程内的观察者</b>：</p>
+  <pre><code class="lang-cs">var source = new DiagnosticListener("MyApp.Order");
+if (source.IsEnabled("OrderSubmitted"))
+    source.Write("OrderSubmitted", new { OrderId = orderId });
+
+// 订阅：标准观察者模式（IObservable/IObserver）
+using var subscription = source.Subscribe(new AnonymousObserver&lt;KeyValuePair&lt;string, object?&gt;&gt;(
+    kv =&gt; Console.WriteLine($"事件 {kv.Key}：{kv.Value}")));</code></pre>
+  <ul class="face">
+    <li><b>强类型订阅</b>：<code>Subscribe</code> 可传入 <code>IsEnabled</code> 与 <code>isEnabled(name, arg1, arg2)</code> 委托，按事件名与 payload 类型精准过滤；匿名观察者 <code>AnonymousObserver&lt;T&gt;</code> 让订阅只需三个 lambda。</li>
+    <li><b>针对活动的跟踪</b>：<code>StartActivity</code> 返回 Activity 对象（W3C TraceContext 语义），StopActivity 成对调用——这是分布式链路追踪（OpenTelemetry）的根基。</li>
+    <li> ASP.NET Core 在请求开始/结束、EF Core 查询执行、HttpClient 发送等关键节点都内置了 DiagnosticListener 发布点。</li>
+  </ul>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>EventSource 与 DiagnosticSource 同样“发布事件”，核心差异是什么？</div><div class="qa-a"><b>参考答案</b>　EventSource 面向<b>进程外</b>采集：事件编码进 ETW/EventPipe，PerfView、dotnet-trace 可零侵入采集，适合性能剖析与生产排障；DiagnosticSource 面向<b>进程内</b>观察者（IObservable），payload 是任意托管对象、强类型消费，是 OpenTelemetry 等 APM 的挂钩点。两者常并存发布。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>Debug.WriteLine 的输出为什么在 Release 版本里“消失”？</div><div class="qa-a"><b>参考答案</b>　Debug 类的方法调用点带有 [Conditional("DEBUG")] 特性——条件编译在编译期直接<b>移除调用</b>（连参数求值都不发生），而不仅是运行时跳过。这也是“绝不能在 Debug.WriteLine 里放有副作用的表达式”的原因。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>TraceSource 模型的三要素是什么？“两级过滤”分别发生在哪里？</div><div class="qa-a"><b>参考答案</b>　三要素：信源（TraceSource）、开关（SourceSwitch）、监听器（TraceListener）。第一级在开关：级别不足的记录根本不会传递；第二级在每个 Listener 自己的 Filter：同一记录广播给所有 Listener 后，各自再决定是否输出。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="B">
+    <div class="q-title">✍️ 自测：想在不重启应用、不侵入进程的情况下采集性能事件，选哪种设施？</div>
+    <label class="q-opt">A. Debug.WriteLine</label>
+    <label class="q-opt">B. EventSource + PerfView/dotnet-trace（ETW/EventPipe）</label>
+    <label class="q-opt">C. DiagnosticSource 进程内订阅</label>
+    <div class="q-exp">答案 B。EventSource 基于 ETW/EventPipe，可被外部工具按需开启采集。Debug 只进调试器；DiagnosticSource 只支持进程内订阅，跨进程需要额外桥接（如 Microsoft-Extensions-Logging 的 EventSourceLogger 正是这种桥）。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>四种日志前传都有了。第 8 章正式进入统一日志模型：ILogger 三要素、日志过滤、日志范围与依赖注入。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

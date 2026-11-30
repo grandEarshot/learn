@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C# 6/7 简化语法全家桶</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch12">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第四部分 · 语法革命</div>
+    <h1>C# 6/7 简化语法全家桶</h1>
+    <div class="meta">对应原书第 15–17、21 章（C# 6 与 C# 7 的"小特性"们）</div>
+  </div>
+
+  <p>C# 6 和 C# 7 的零散小特性单独看都不起眼，合起来却把日常样板代码砍掉了一半——今天几乎每一行业务代码里都躺着至少一个。本章按"使用场景"归堆，一次讲全，并标注现代最佳用法。</p>
+
+  <h2 id="interpolated">字符串：内插的进化线</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 三代字符串格式化</span></div>
+<pre><code>// C# 1：占位符
+Console.WriteLine("Name={0}, Age={1}", name, age);
+// C# 6：内插字符串 —— 变量直接嵌进字符串
+Console.WriteLine($"Name={name}, Age={age}");
+// 表达式、格式说明符、对齐都支持：
+Console.WriteLine($"总价：{amount:C}  折扣：{discount * 100:F1}%");
+Console.WriteLine($"|{name,-10}|{score,5}|");        // 左对齐10宽 / 右对齐5宽
+
+// C# 11：原始字符串 —— 处理 JSON/XML/路径不再转义地狱
+var json = """
+    {
+        "name": "Alice",
+        "tags": ["a", "b"]
+    }
+    """;
+var pattern = $"""regex: "\d{{3}}" """;   // 原始串里内插用 {{}}，\ 不转义</code></pre>
+  </div>
+  <div class="callout note">
+    <div class="co-title">💡 内插字符串的底层进化</div>
+    <p>.NET 6 起，内插字符串编译为 <code>DefaultInterpolatedStringHandler</code>：普通值直接写入缓冲区，<b>不再隐式装箱/ToString</b>，性能大幅提升。另一个现代要点：日志场景用结构化模板（<code>_logger.LogInformation("用户 {UserId} 登录", id)</code>）而非插值，保留日志系统的结构化字段能力。</p>
+  </div>
+
+  <h2 id="properties">属性与方法：样板收割机</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 6/7 的属性三件套</span></div>
+<pre><code>// 自动属性初始化器（C# 6）
+public List&lt;Order&gt; Orders { get; } = new();          // 替代构造函数里手动 new
+public DateTime Created { get; } = DateTime.UtcNow;
+
+// 只读自动属性 + getter-only（C# 6）
+public string Title =&gt; $"{_sku}-{_name}";             // 表达式体属性
+
+// 表达式体成员（C# 6 方法 / C# 7 扩展到构造函数、析构、索引器）
+public override string ToString() =&gt; $"{Sku}: {Amount}";
+public Order(decimal amount) =&gt; Amount = amount;      // 表达式体构造函数
+
+// C# 14 的 field 关键字彻底终结"为了一个校验手写后备字段"：
+public decimal Amount
+{
+    get;                     // 不用手写 private decimal _amount;
+    set =&gt; field = value &gt;= 0 ? value : throw new ArgumentOutOfRangeException();
+}</code></pre>
+  </div>
+
+  <h2 id="locals">局部世界的五个省键器</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 1) out 变量内联声明（C# 7）：不再先声明临时变量
+if (int.TryParse(input, out int value)) Use(value);
+if (int.TryParse(input, out _)) { … }        // 弃元 _ ：不关心这个输出
+
+// 2) 局部函数（C# 7）：方法内的辅助方法，还能访问局部变量与 ref 参数
+decimal Total(IList&lt;Order&gt; orders)
+{
+    return orders.Sum(static o =&gt; Net(o));   // static 修饰：禁止捕获局部变量
+    static decimal Net(Order o) =&gt; o.Amount * (1 - o.Discount);
+}
+
+// 3) default 字面量（C# 7.1）：省掉类型名
+T Default&lt;T&gt;() =&gt; default;                     // 以前要写 default(T)
+
+// 4) using 声明（C# 8）：作用域到块尾，不用缩进包裹
+using var stream = File.OpenRead(path);
+// ……很长的一段代码，无需大括号包裹
+
+// 5) 解构与弃元的组合拳（C# 7）
+var (_, _, Zip) = address;                     // 只要第三个字段
+if (point is (0, 0)) { … }                     // 元组模式见 ch13</code></pre>
+  </div>
+
+  <h2 id="nameof">nameof 与调用方信息</h2>
+  <div class="codeblock">
+    <div class="cb-lang-none cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// nameof（C# 6）：字符串常量与代码符号挂钩，重命名安全
+public void Validate(Order order)
+{
+    ArgumentNullException.ThrowIfNull(order, nameof(order));  // .NET 6 助手
+}
+public string PropertyName =&gt; nameof(Order.Amount);   // "Amount"
+
+// 调用方信息（C# 5）：日志/诊断场景拿调用者信息，AOP 的轻量替身
+static void Log(string msg,
+    [CallerMemberName] string member = "",
+    [CallerFilePath] string file = "",
+    [CallerLineNumber] int line = 0) =&gt; Console.WriteLine($"{file}:{line} [{member}] {msg}");</code></pre>
+  </div>
+
+  <h2 id="args">命名/可选实参：API 契约的进化 <span class="vbadge old">C# 4 引入</span></h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public void Send(string to, string subject = "(无主题)", bool html = false) { … }
+
+Send("a@b.c");                                  // 全默认
+Send("a@b.c", html: true);                      // 跳过中间参数：必须命名
+Send(to: "a@b.c", subject: "Hi");               // 全命名：调用点自文档化
+
+// 取舍：可选参数在"接口扩展"时会坑（旧程序集以默认值硬编码），库作者更现代的
+// 方案是重载或参数对象（record SendOptions）。</code></pre>
+  </div>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 这些"糖"什么时候反而是负担</div>
+    <p>① 表达式体成员超过一行逻辑时应回归语句体，"硬塞进一行"是负资产；② 局部函数 vs 私有方法的选择：只在一处使用且需要局部变量 → 局部函数；会被多处测试 → 私有方法；③ 弃元 <code>out _</code> 链条过长时可读性下降，超过两个输出考虑返回 record；④ 内插字符串拼 SQL 是注入漏洞重灾区——参数化查询永远优先。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 字符串一律内插，含引号/大括号的文本用原始字符串；② 属性校验用 <code>field</code> 关键字，不再手写后备字段；③ 参数校验用 <code>ThrowIfNull</code> 家族；④ 资源用 <code>using var</code>；⑤ 命名实参用在布尔参数与多参调用点；⑥ 日志用结构化模板 + 调用方信息；⑦ out 解析失败路径用弃元。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

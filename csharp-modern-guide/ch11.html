@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>async/await 编译器原理：状态机图解</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch11">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第三部分 · 动态与异步</div>
+    <h1>async/await 编译器原理：状态机图解</h1>
+    <div class="meta">对应原书第 14 章（全书公认最硬的一章）· 本篇是它的"图解重讲版"</div>
+  </div>
+
+  <p>原书这一章难，是因为它直接展示编译器生成的代码。本章换个顺序：先建立"方法被切成片段"的心智模型，再逐步加细节，最后你再看反编译输出时会发现"不过如此"。</p>
+
+  <h2 id="core">核心心智模型：把方法切成碎片</h2>
+  <p><code>await</code> 的本质是<b>把方法在 await 点切开</b>。每段"切下来的代码"变成状态机的一个状态；await 的东西是"可以稍后完成的对象"（Task），完成通知到来时，调度器<b>续接下一段代码</b>。</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 你写的</span></div>
+<pre><code>async Task&lt;string&gt; LoadAsync(CancellationToken ct)
+{
+    var client = new HttpClient();
+    var resp = await client.GetAsync(url, ct);      // ★ 切割点 1
+    var body = await resp.Content.ReadAsStringAsync(ct);   // ★ 切割点 2
+    return body.ToUpperInvariant();
+}</code></pre>
+  </div>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 编译器造的（等价语义，大幅简化）</span></div>
+<pre><code>class LoadStateMachine : IAsyncStateMachine
+{
+    public int State;                     // 当前片段编号
+    public HttpClient Client;             // 跨片段存活的局部变量 → 字段
+    public TaskAwaiter&lt;HttpResponseMessage&gt; Awaiter1;
+    public TaskAwaiter&lt;string&gt; Awaiter2;
+    // ……（实际还有 StringBuilder 隐藏类承载被捕获变量，同 ch06 的闭包机制）
+
+    void MoveNext()
+    {
+        switch (State)
+        {
+            case -1:                                    // 初始：进入第 0 段
+                Client = new HttpClient();
+                Awaiter1 = Client.GetAsync(url, ct).GetAwaiter();
+                if (!Awaiter1.IsCompleted) {             // 任务没完成？
+                    State = 0;
+                    // 挂钩续接：完成后回调 MoveNext
+                    Builder.AwaitUnsafeOnCompleted(ref Awaiter1, ref this);
+                    return;                             // ★ 方法在这里"返回"调用方！
+                }
+                goto case 0;
+            case 0:
+                var resp = Awaiter1.GetResult();        // 取结果/抛异常（在正确的位置）
+                Awaiter2 = resp.Content.ReadAsStringAsync(ct).GetAwaiter();
+                if (!Awaiter2.IsCompleted) {
+                    State = 1;
+                    Builder.AwaitUnsafeOnCompleted(ref Awaiter2, ref this);
+                    return;
+                }
+                goto case 1;
+            case 1:
+                var body = Awaiter2.GetResult();
+                Builder.SetResult(body.ToUpperInvariant());   // 完成，给 Task 装结果
+                return;
+        }
+    }
+}</code></pre>
+  </div>
+
+  <div class="callout hard">
+    <div class="co-title">🧨 三个必须"咔哒"对上的理解点</div>
+    <p>① <b>await 不是"等待中占着线程"</b>——遇到未完成的 Task，方法立刻返回，线程被释放去干别的；完成通知（线程池某个线程）再回来续接。② <b>局部变量去哪了</b>——跨 await 存活的变量被提升为状态机字段（和闭包提升同理，ch06），这就是"async 方法里局部变量活得比方法久"的原因。③ <b>await 表达式必须紧跟"可等待对象"</b>——Task、ValueTask、或者任何实现 GetAwaiter 的类型，所以自定义 task 类型才能接入这套机制（原书专门讲了这个扩展点）。</p>
+  </div>
+
+  <h2 id="builder">AsyncTaskMethodBuilder：Task 的"接生员"</h2>
+  <p>async 方法开头，编译器还会建一个 <b>builder</b>（AsyncTaskMethodBuilder）。职责三件套：① 创建返回给调用方的 Task；② await 未完成时安排"完成后回调 MoveNext"；③ 方法结束时把结果（或异常）装进 Task。你看到的 <code>async Task&lt;T&gt;</code> 返回值，就是 builder 生出来的。</p>
+
+  <h2 id="context">SynchronizationContext 与 ConfigureAwait 的真相</h2>
+  <p>编译器还做了一件"贴心"的事：每次 await 完成后，默认<b>尝试回到原来的执行上下文</b>（UI 线程、ASP.NET Classic 请求上下文……由 SynchronizationContext / TaskScheduler 捕获）。这在桌面应用里是福利（await 后可以安全碰 UI 控件），在服务端库里就是纯开销（来回搬运却没有任何收益，高并发下甚至影响吞吐）。</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 库代码的标准姿势：不捕获上下文
+public async Task&lt;Data&gt; LoadCoreAsync(CancellationToken ct)
+    =&gt; (await _http.GetAsync(url, ct).ConfigureAwait(false))
+           .Content.ReadFromJsonAsync&lt;Data&gt;(ct).ConfigureAwait(false)!;
+
+// 应用代码（知道自己在 UI 线程）：保持默认，await 后安全更新 UI
+private async Task Button_Click(...)
+{
+    var data = await LoadCoreAsync();   // 回到 UI 线程
+    ResultLabel.Text = data.Title;      // 安全
+}
+
+// ASP.NET Core / 控制台：没有同步上下文，ConfigureAwait(false) 只是零成本习惯</code></pre>
+  </div>
+  <div class="callout note">
+    <div class="co-title">💡 .NET 8 的提示分析器</div>
+    <p>编译器现在会主动提醒：在确实没有上下文的代码里写 ConfigureAwait(false) 没有意义（CA2007 规则可按项目类型配置）。规则简化为：<b>可复用库 → false；UI/端到端应用代码 → 不加</b>。</p>
+  </div>
+
+  <h2 id="extensions">这套机制的扩展点</h2>
+  <ul>
+    <li><b>自定义可等待对象</b>：实现 <code>GetAwaiter()</code> 返回带 <code>IsCompleted / OnCompleted / GetResult</code> 的等待者即可 await。ValueTask、Channel 的读端、UniTask（游戏引擎）都是这么接进来的。</li>
+    <li><b>异步迭代器</b> <span class="vbadge">C# 8</span>：<code>async IAsyncEnumerable&lt;T&gt;</code> = async 状态机 + yield 状态机（ch07）的合体：await 暂停与 yield 暂停交织在同一个状态机里。</li>
+    <li><b>async Main / 异步构造</b>：Main 支持返回 Task；构造函数不能 async——所以才有静态工厂 <code>CreateAsync</code> 模式与 <code>InitializeAsync</code> 惯例。</li>
+  </ul>
+
+  <h2 id="read-machine">怎么读真实的编译产物（练习路径）</h2>
+  <p>1）写一个三层 await 的小方法贴进 <a href="https://sharplab.io" target="_blank" rel="noopener">SharpLab</a>，选 C# → Decompiled；2）找 <code>&lt;LoadAsync&gt;d__0</code> 结构体（状态机本体）、<code>MoveNext()</code> 的 switch、builder 的三个调用；3）对照本章图逐行理解；4）加一个 try/finally 再看一遍——异常处理被展开成状态记录，这也是"finally 里的代码在取消时仍会执行"的机制保证。</p>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 理解原理后你会自然形成的习惯</div>
+    <p>① 不会在 async 方法里写"看似无副作用"的共享状态读写（每个 await 都是潜在的"别人插队"点）；② 明白 async/await 不是多线程而是<b>并发调度</b>，单线程也能并发；③ 会在 await 后访问共享集合时加锁或改用 Channel；④ 看到"await 未完成就 return 了"不再恐慌——那正是线程被释放的证据；⑤ 用 Task 静态方法（CompletedTask、FromResult、FromException）避免无意义的 async 状态机。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

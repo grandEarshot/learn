@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C# 8→14 全景索引</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch20">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第七部分 · 实践与附录</div>
+    <h1>C# 8→14 全景索引</h1>
+    <div class="meta">原书停笔处之后的逐版地图：每个特性一句话 + 对应详解章节</div>
+  </div>
+
+  <p>原书第 22 章只来得及展望 C# 8。本章是 2019–2025 七个大版本的<b>索引地图</b>：C# 8 之后的每个特性都已拆进专题章逐个讲透，这里负责把它们挂回时间线。</p>
+
+  <h2 id="map">逐版索引</h2>
+  <table>
+    <tr><th style="width:13%">版本</th><th style="width:47%">特性（一句话）</th><th>详解</th></tr>
+    <tr><td><b>C# 8</b><br>.NET Core 3</td><td>可空引用类型（编译期流分析）；switch 表达式；异步流 IAsyncEnumerable；默认接口方法；索引与范围；using 声明；??=；静态局部函数</td><td><a href="ch04.html">ch04</a> <a href="ch07.html">ch07</a> <a href="ch13.html">ch13</a> <a href="ch17.html">ch17</a> <a href="ch19.html">ch19</a> <a href="ch12.html">ch12</a></td></tr>
+    <tr><td><b>C# 9</b><br>.NET 5</td><td>record 与 init（不可变建模）；顶级语句；目标类型 new；协变返回类型；模式匹配增强（and/or/关系）；静态 lambda</td><td><a href="ch05.html">ch05</a> <a href="ch15.html">ch15</a> <a href="ch13.html">ch13</a> <a href="ch19.html">ch19</a></td></tr>
+    <tr><td><b>C# 10</b><br>.NET 6</td><td>record struct；文件范围命名空间；全局 using；lambda 自然类型；内插字符串常量化；扩展属性模式（匹配）</td><td><a href="ch05.html">ch05</a> <a href="ch15.html">ch15</a> <a href="ch06.html">ch06</a> <a href="ch13.html">ch13</a></td></tr>
+    <tr><td><b>C# 11</b><br>.NET 7</td><td>泛型数学（静态抽象接口成员）；required 必填契约；原始字符串；列表模式；UTF-8 字符串；file 局部类型；泛型特性；checked 运算符</td><td><a href="ch03.html">ch03</a> <a href="ch04.html">ch04</a> <a href="ch12.html">ch12</a> <a href="ch13.html">ch13</a> <a href="ch18.html">ch18</a> <a href="ch19.html">ch19</a></td></tr>
+    <tr><td><b>C# 12</b><br>.NET 8</td><td>主构造函数；集合表达式；任意类型别名；内联数组；lambda 可选参数；拦截器（试验）</td><td><a href="ch16.html">ch16</a> <a href="ch05.html">ch05</a> <a href="ch19.html">ch19</a> <a href="ch18.html">ch18</a></td></tr>
+    <tr><td><b>C# 13</b><br>.NET 9</td><td>params Collections；System.Threading.Lock；partial 属性/索引器；\e 转义；重载解析优先级</td><td><a href="ch14.html">ch14</a> <a href="ch19.html">ch19</a> <a href="ch18.html">ch18</a></td></tr>
+    <tr><td><b>C# 14</b><br>.NET 10</td><td>extension 成员；field 关键字；空条件赋值；nameof 未绑定泛型；一等 Span 转换；lambda 参数修饰符；用户自定义复合赋值；partial 事件与构造函数</td><td><a href="ch17.html">ch17</a> <a href="ch12.html">ch12</a> <a href="ch04.html">ch04</a> <a href="ch19.html">ch19</a> <a href="ch14.html">ch14</a> <a href="ch18.html">ch18</a></td></tr>
+  </table>
+
+  <div class="callout note">
+    <div class="co-title">💡 七个版本的一句话主线</div>
+    <p>C# 8 补"安全"（null、异步流），9 补"数据"（record、不可变），10 补"统一"（程序外观），11 补"性能与约束"（泛型数学、required），12 补"简洁"（主构造、集合字面量），13 补"并发正确性与生成器"（Lock、partial 属性），14 补"扩展性天花板"（extension 成员）。概括：<b>把前十年散落的能力各补最后一块拼图</b>。</p>
+  </div>
+
+  <h2 id="adopt">建议优先采用的五件事（按性价比）</h2>
+  <ol>
+    <li><b>文件范围命名空间 + 全局 using</b>（<a href="ch15.html">ch15</a>）——纯减法，零风险。</li>
+    <li><b>record / init / required 建模 DTO</b>（<a href="ch05.html">ch05</a>、<a href="ch04.html">ch04</a>）——消灭手写相等性与可变 DTO。</li>
+    <li><b>switch 表达式 + 模式匹配</b>（<a href="ch13.html">ch13</a>）——多分支代码量减半。</li>
+    <li><b>集合表达式</b>（<a href="ch05.html">ch05</a>）——集合字面量统一。</li>
+    <li><b>主构造函数注入依赖</b>（<a href="ch16.html">ch16</a>）——DI 代码量直降三成。</li>
+  </ol>
+  <p>这五件合计能让新代码量显著下降，且全部零运行时成本。第七件之后的进阶项（泛型数学、源生成器、Lock、extension 成员）见 <a href="ch22.html">ch22 速查表</a>按需取用。</p>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 追新姿势</div>
+    <p>每年 11 月 .NET 大版本发布时：先看官方《What's new in C#》逐版说明，再用 <a href="https://sharplab.io" target="_blank" rel="noopener">SharpLab</a>（可切换语言版本）验证语法行为，最后读 dotnet/csharplang 仓库对应提案了解"为什么这么设计"——被拒绝的备选方案往往比特性本身更有教育意义。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>委托进化史：从命名方法到表达式树</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch06">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第二部分 · 函数式根基</div>
+    <h1>委托进化史：从命名方法到表达式树</h1>
+    <div class="meta">对应原书第 5 章（匿名方法）与第 9 章（lambda 与表达式树）</div>
+  </div>
+
+  <p>委托是 C# 函数式能力的根：lambda、LINQ、事件、回调全是它开的花。原书用两章讲它，是因为"C# 1 的委托用法"必须先立起来才能看清匿名方法和 lambda 各省了什么。本章直接按演化线一次讲完，重点攻克公认难点：<b>闭包捕获</b>。</p>
+
+  <h2 id="c1">C# 1：委托是个"方法容器的类型"</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 1 的完整仪式</span></div>
+<pre><code>// 1. 声明委托类型（相当于定义"长这样的方法的身份证"）
+public delegate bool Predicate&lt;T&gt;(T item);
+
+// 2. 写一个能匹配签名的方法
+static bool IsAdult(User u) =&gt; u.Age &gt;= 18;
+
+// 3. 用命名方法构造委托实例
+List&lt;User&gt; adults = users.FindAll(new Predicate&lt;User&gt;(IsAdult));
+
+// 事件是最常见的委托应用：
+button.Click += new EventHandler(Button_Click);
+static void Button_Click(object sender, EventArgs e) { … }</code></pre>
+  </div>
+  <p>痛点一目了然：想传"一小段逻辑"，必须先声明一个<b>整个类的成员方法</b>，哪怕只在一个地方用。<b>逻辑被迫离开使用它的地方</b>。</p>
+
+  <h2 id="c2">C# 2 匿名方法：逻辑回到原地 + 闭包登场</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>int threshold = 18;
+List&lt;User&gt; adults = users.FindAll(delegate(User u) { return u.Age &gt;= threshold; });
+// 不用声明独立方法了。更重要的是：threshold 被捕获了！
+// —— 匿名方法可以"看见"外层局部变量，这就是闭包</code></pre>
+  </div>
+
+  <h3 id="closure">难点攻坚：闭包到底捕获了什么</h3>
+  <p>闭包捕获的是<b>变量本身，不是变量当时的值</b>。编译器会把被捕获的变量"提升"成一个隐藏的类字段，lambda 与外部代码看到的是同一个字段：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 经典陷阱：for 循环里捕获循环变量（C# 5 之前）</span></div>
+<pre><code>var actions = new List&lt;Action&gt;();
+for (int i = 0; i &lt; 3; i++)
+    actions.Add(() =&gt; Console.WriteLine(i));   // 捕获的是"同一个 i"
+
+foreach (var a in actions) a();
+// C# 1–4 输出：3 3 3    —— 三个 lambda 共享一个已变成 3 的变量
+// C# 5 起输出：0 1 2    —— foreach 循环变量改为"每轮新变量"
+// 但 for 循环至今仍是共享变量！显式拷贝才安全：
+for (int i = 0; i &lt; 3; i++) { int copy = i; actions.Add(() =&gt; Console.WriteLine(copy)); }</code></pre>
+  </div>
+  <div class="callout hard">
+    <div class="co-title">🧨 原书难点的真正原因</div>
+    <p>很多人记住的是"捕获值"，然后一切行为都解释不通。正确的模型是：<b>编译器生成一个隐藏类 <code>&lt;&gt;c__DisplayClass</code>，被捕获的变量变成它的字段；lambda 方法变成它的实例方法</b>。于是"lambda 活得比局部变量久"（变量被提升到堆）、"修改共享"、"循环变量陷阱"全都顺理成章。想亲手验证？把 lambda 写进一个类，用 <a href="https://sharplab.io" target="_blank" rel="noopener">SharpLab</a> 切到 "Decompiled" 视图，这个隐藏类直接可见。</p>
+  </div>
+
+  <h2 id="c3">C# 3 lambda：表达式化的成熟形态</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// lambda 语法：参数 => 表达式（或语句块）
+Func&lt;int, int&gt; square = x =&gt; x * x;
+Func&lt;int, int, int&gt; add = (x, y) =&gt; x + y;
+Func&lt;int&gt; roll = () =&gt; new Random().Next(6);
+
+var adults = users.Where(u =&gt; u.Age &gt;= 18);     // 与 LINQ 组合（ch08）
+
+// 表达式体成员（C# 6/7）让"委托风格的简洁"扩散到方法/属性/构造函数：
+public int Age =&gt; _birthYear;                    // 属性
+public bool IsAdult =&gt; Age &gt;= 18;
+public override string ToString() =&gt; $"{Name} ({Age})";</code></pre>
+  </div>
+  <p><code>Func&lt;T, TResult&gt;</code> / <code>Action&lt;T&gt;</code> 这两个泛型委托家族（.NET 3.5 起）终结了"每处声明一个 delegate 类型"的历史——<b>今天写业务代码几乎不需要再声明自定义委托</b>（事件除外，见下）。</p>
+
+  <h3>lambda 的另一条腿：表达式树 <span class="vbadge old">C# 3 引入</span></h3>
+  <p>同一个 lambda 语法，当目标是 <code>Expression&lt;Func&lt;T, bool&gt;&gt;</code> 而不是 <code>Func&lt;T, bool&gt;</code> 时，编译器不再生成 IL，而是生成<b>描述这个表达式的数据结构</b>：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>Expression&lt;Func&lt;User, bool&gt;&gt; expr = u =&gt; u.Age &gt;= 18;
+// expr 是一棵"大于(GreaterThanOrEqual)、成员Age、常量18"的树
+// —— 可以在运行时被翻译成 SQL（EF Core 就是这样工作的）
+
+// 这就是 IEnumerable 和 IQueryable 分岔的根源（ch08 详解）</code></pre>
+  </div>
+
+  <h2 id="lambda-modern">lambda 的现代化改造（C# 10–14）</h2>
+  <ul>
+    <li><b>自然类型</b> <span class="vbadge">C# 10</span>：<code>var add = (int x, int y) =&gt; x + y;</code> 编译器自动选 Func 家族，lambda 不再必须写类型声明。</li>
+    <li><b>显式返回类型</b> <span class="vbadge">C# 10</span>：<code>var f = int () =&gt; 42;</code> 用于返回类型无法推断或要精确定义的场景。</li>
+    <li><b>参数修饰符</b> <span class="vbadge">C# 14</span>：<code>var f = (scoped ref int x) =&gt; ...</code>，lambda 参数支持 ref/in/out/scoped，配合 Span 生态。</li>
+    <li><b>方法组自然转换</b> <span class="vbadge">C# 10</span>：把方法名直接赋给 var 等场景的委托推断更顺畅（如 <code>var f = Console.WriteLine;</code> 在目标类型已知时无需 new）。</li>
+  </ul>
+
+  <h2 id="event">事件 vs 委托：什么时候还要自己声明 delegate</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 事件的两个不可替代性</span></div>
+<pre><code>public class Sensor
+{
+    public event EventHandler&lt;ReadingEventArgs&gt; ReadingTaken;  // ① 事件只能 += / -=
+    // 外部不能赋空（= null）或清空、不能触发 —— 订阅权分离，这是委托字段做不到的
+    protected virtual void OnReading(ReadingEventArgs e)
+        =&gt; ReadingTaken?.Invoke(this, e);     // ② 内部触发；?. 防 null（C# 6）
+}
+// 自定义委托仅在：互操作（COM 回调签名）、特殊签名性能路径（如 ref 参数回调）时仍有必要</code></pre>
+  </div>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 取舍：lambda 不是免费的</div>
+    <p>① 每个捕获变量的 lambda 在编译后是<b>一个堆分配的闭包对象</b>，热循环里每次迭代构造 lambda 会累积分配——把不变 lambda 提到循环外，或缓存成静态委托；② 不捕获变量的 lambda 编译器会缓存实例，几乎零开销；③ <b>事件订阅不解除就是内存泄漏</b>：长寿命发布者 + 短寿命订阅者 = 订阅者永生；④ 回调深度过深的代码用 async（ch10）重构，而不是继续嵌套。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 回调/投影用 Func/Action + lambda，不声明自定义 delegate；② 事件用 <code>EventHandler&lt;T&gt;</code>；③ 循环里构造 lambda 前先想捕获了什么；④ <code>=&gt;</code> 表达式体成员用于"一行"的方法/属性，超过两行逻辑回归语句体；⑤ 跨边界传递"查询"用 Expression，传递"逻辑"用 Func——签名上写错类型是最隐蔽的 EF 性能事故源头。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

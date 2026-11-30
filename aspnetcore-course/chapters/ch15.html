@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 15 章 应用承载（上） · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch15" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#1f5f9e"></span>第 3 篇 · 承载系统</span>
+    <h1><span class="chnum" style="background:#1f5f9e">15</span>应用承载（上）</h1>
+    <p class="lede">从“自宿主的控制台应用”到 IIS 集成再到 Minimal API，承载方式一路变迁，但内核始终未变：请求处理是一条<b>中间件管道</b>。本章把 Web 应用的四大支柱（中间件、依赖注入、配置、承载环境）在 IWebHostBuilder 的语境下重新拆解一遍。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P531–563</span><span class="chip">#中间件定义</span><span class="chip">#IWebHostEnvironment</span><span class="chip">#监听地址</span></div>
+  </div>
+
+  <h2 id="s151"><span class="sec-no">15.1</span>管道式的请求处理</h2>
+  <h3>15.1.1 承载方式的变迁</h3>
+  <ul class="face">
+    <li><b>Self-Host（HttpListener 时代）</b>：OwinSelfHost，控制台程序直接监听端口。</li>
+    <li><b>IIS 集成时代</b>：依托 IIS 的进程模型与 .NET Framework 管道。</li>
+    <li><b>Kestrel 时代</b>：跨平台自宿主，IIS 变成可选的反向代理。</li>
+    <li><b>Minimal API 时代（.NET 6）</b>：WebApplication 把“构建宿主”压缩到三行代码——但底层流程与本章完全一致。</li>
+  </ul>
+  <h3>15.1.2–15.1.4 中间件的三种定义方式</h3>
+  <pre><code class="lang-cs">// 1) 内联 lambda —— “原始形态”的中间件本质是一个 RequestDelegate
+app.Use(next =&gt; context =&gt; { /* 前处理 */ return next(context); /* 后处理 */ });
+
+// 2) 约定式中间件 —— 构造函数注入 RequestDelegate，方法注入其它服务
+public class FooMiddleware
+{
+    private readonly RequestDelegate _next;
+    public FooMiddleware(RequestDelegate next) =&gt; _next = next;   // 第一个参数固定
+    public async Task InvokeAsync(HttpContext context, IBar bar)  // 方法参数由容器注入
+    {
+        await context.Response.WriteAsync("Foo =&gt; ");
+        await _next(context);
+    }
+}
+app.UseMiddleware&lt;FooMiddleware&gt;();
+
+// 3) 强类型中间件 —— 实现 IMiddleware，由 RequestServices 激活
+public class BarMiddleware : IMiddleware
+{
+    public async Task InvokeAsync(HttpContext context, RequestDelegate next) { await next(context); }
+}
+builder.Services.AddScoped&lt;BarMiddleware&gt;();      // 必须注册到容器！
+app.UseMiddleware&lt;BarMiddleware&gt;();</code></pre>
+  <div class="callout key"><span class="cap">两种激活方式的差别</span>约定式中间件在<b>应用启动构建管道时</b>用 <code>ActivatorUtilities</code> 创建一次（构造器参数来自根容器——不能注入 Scoped 服务）；强类型中间件在<b>每个请求</b>时通过 <code>RequestServices.GetService</code> 激活（生命周期随注册——可以是 Scoped）。这个差别是理解第 17 章管道构建的关键。</div>
+
+  <h2 id="s152"><span class="sec-no">15.2</span>依赖注入</h2>
+  <ul class="face">
+    <li><b>服务注册</b>：Web 应用的服务分三类来源——框架预注册（宿主自带的几十个服务）、应用注册（ConfigureServices）、扩展模块注册（AddMvc/AddDbContext…）。</li>
+    <li><b>服务注入</b>：三种位置——中间件构造函数（仅单例级）、中间件 InvokeAsync 方法参数、控制器构造函数 / Action 参数（[FromServices]）。</li>
+    <li><b>生命周期</b>：请求处理使用 <code>HttpContext.RequestServices</code>（每个请求创建的 Scope）。因此 Scoped 服务天然“请求级单例”。</li>
+  </ul>
+
+  <h2 id="s153"><span class="sec-no">15.3</span>配置</h2>
+  <pre><code class="lang-cs">var builder = WebApplication.CreateBuilder(args);
+builder.Configuration["urls"]                        // 读取配置（三源合并后的结果）
+builder.Configuration.AddJsonFile("custom.json");    // 追加配置源（Build 之前）</code></pre>
+  <ul class="face">
+    <li>宿主启动前有两层配置：<b>宿主配置</b>（DOTNET_/ASPNETCORE_ 环境变量 + 命令行）与<b>应用配置</b>（appsettings 系列 + 宿主配置经 ChainedConfigurationSource 链接）。</li>
+    <li>urls 与 environment 从宿主配置读取——所以 <code>ASPNETCORE_URLS</code> 与 <code>dotnet run --urls</code> 都能设置监听地址。</li>
+  </ul>
+
+  <h2 id="s154"><span class="sec-no">15.4</span>承载环境</h2>
+  <h3>15.4.1 IWebHostEnvironment</h3>
+  <pre><code class="lang-cs">public interface IWebHostEnvironment : IHostEnvironment
+{
+    string WebRootPath { get; }                 // 静态文件根（默认 wwwroot）
+    IFileProvider WebRootFileProvider { get; }
+    // 继承自 IHostEnvironment：
+    string ApplicationName { get; }             // 应用名
+    string EnvironmentName { get; }             // Production / Development / Staging
+    string ContentRootPath { get; }             // 内容根目录
+}</code></pre>
+  <h3>15.4.2–15.4.4 环境与监听地址</h3>
+  <pre><code class="lang-cs">// 环境由 ASPNETCORE_ENVIRONMENT / ASPNETCORE_ 前缀配置决定，优先级最高的设置方式：
+builder.Configuration["ASPNETCORE_ENVIRONMENT"] = "Staging";
+
+// 监听地址的三种设置方式（优先级从高到低）：
+// 1) 命令行：--urls http://localhost:5000
+// 2) 环境变量：ASPNETCORE_URLS=http://*:80;https://*:443
+// 3) 代码/配置：builder.WebHost.UseUrls("http://localhost:5000")
+//    或 appsettings.json 的 "urls": "http://localhost:5000"
+
+app.MapGet("/env", (IWebHostEnvironment env) =&gt;
+    $"App={env.ApplicationName}, Env={env.EnvironmentName}");
+
+if (app.Environment.IsDevelopment())     // 针对环境的编程：IsDevelopment/IsProduction/IsStaging/IsEnvironment("xxx")
+    app.UseDeveloperExceptionPage();</code></pre>
+  <div class="callout tip"><span class="cap">约定优于配置</span>EnvironmentName 默认为 Production——这是“生产优先”的安全默认。忘记设置环境时，开发者异常页面等“开发福利”会自动关闭，避免信息泄露。</div>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>约定式中间件的构造函数为什么不能注入 Scoped 服务？InvokeAsync 却可以？</div><div class="qa-a"><b>参考答案</b>　构造函数在应用启动构建管道时执行一次，那时只有根容器（还没有请求作用域）；InvokeAsync 在每个请求执行，框架用当次请求的 RequestServices 解析方法参数——Scoped 服务天然可用。这正是“构建期激活”与“请求期激活”的分水岭。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>监听地址（URLs）有哪几种设置方式？优先级如何？</div><div class="qa-a"><b>参考答案</b>　命令行 --urls 最高，其次 ASPNETCORE_URLS 环境变量，然后是代码 UseUrls() 或 appsettings.json 的 urls 配置。它们都属于宿主配置层，因为“监听哪里”是构建服务器时就要知道的答案。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>承载环境的默认值是什么？为什么默认 Production 而不是 Development？</div><div class="qa-a"><b>参考答案</b>　默认 Production（ASPNETCORE_ENVIRONMENT 未设置时）。这是“生产优先”的安全默认：忘配环境时，开发者异常页、详细错误等开发福利自动关闭，避免堆栈与源码路径泄露到公网。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="B">
+    <div class="q-title">✍️ 自测：强类型 IMiddleware 中间件想注入一个 Scoped 服务，能做到吗？</div>
+    <label class="q-opt">A. 不能，中间件只能注入单例服务</label>
+    <label class="q-opt">B. 能——IMiddleware 每个请求从 RequestServices 激活，生命周期随 DI 注册</label>
+    <label class="q-opt">C. 只要在构造函数里注入即可</label>
+    <div class="q-exp">答案 B。约定式中间件在管道构建时创建（只能用根容器服务）；IMiddleware 在请求时由 RequestServices（请求作用域容器）激活，构造函数与 InvokeAsync 参数都能拿到 Scoped 服务——但前提是把自己也注册进容器。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>中间件怎么被串成管道？服务器怎么把 HttpContext 递进来？第 16 章“应用承载（中）”开始逐层搭建，第 17 章将亲手模拟出整个 WebHost。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

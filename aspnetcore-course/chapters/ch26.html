@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 26 章 限流 · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch26" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#c2402a"></span>第 5 篇 · 中间件</span>
+    <h1><span class="chnum" style="background:#c2402a">26</span>限流</h1>
+    <p class="lede">服务器资源有限，短时间涌入过多请求会瞬间耗尽资源。ConcurrencyLimiterMiddleware 就是应用的“守门人”：并发超阈值的请求进入等待队列，队列也满了才丢弃。本章讲清两个阈值、三种处理策略（队列/栈/直接拒绝）与拒绝请求的友好响应。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P850–866</span><span class="chip">#ConcurrencyLimiter</span><span class="chip">#队列/栈策略</span></div>
+  </div>
+
+  <h2 id="s261"><span class="sec-no">26.1</span>控制并发量</h2>
+  <h3>26.1.1 设置并发和等待请求阈值</h3>
+  <pre><code class="lang-cs">// NuGet：Microsoft.AspNetCore.Core.ConcurrencyLimiter（Web SDK 未默认引用）
+builder.Services.AddQueuePolicy(o =&gt;   // 或 AddStackPolicy
+{
+    o.MaxConcurrentRequests = 2;        // 允许的最大并发处理数
+    o.RequestQueueLimit = 2;            // 等待队列容量
+});
+
+app.UseConcurrencyLimiter();            // 注册（建议在管道前部）</code></pre>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "限流中间件的“门卫”模型（并发=2，队列=2）",
+      "svg": "<svg viewBox='0 0 900 330' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='r1'><rect class='node-box' x='30' y='30' width='130' height='50' rx='10'/><text class='node-label' x='95' y='60' text-anchor='middle'>请求 1</text></g><g data-id='r2'><rect class='node-box' x='30' y='100' width='130' height='50' rx='10'/><text class='node-label' x='95' y='130' text-anchor='middle'>请求 2</text></g><g data-id='r3'><rect class='node-box' x='30' y='170' width='130' height='50' rx='10'/><text class='node-label' x='95' y='200' text-anchor='middle'>请求 3</text></g><g data-id='r4'><rect class='node-box' x='30' y='240' width='130' height='50' rx='10'/><text class='node-label' x='95' y='270' text-anchor='middle'>请求 4</text></g><g data-id='r5'><rect class='node-box' x='30' y='300' width='130' height='24' rx='10'/><text class='node-label' x='95' y='317' text-anchor='middle' style='font-size:11px'>请求 5</text></g><g data-id='mw'><rect class='node-box node-accent' x='240' y='120' width='180' height='100' rx='12' fill='#fff6f2'/><text class='node-label' x='330' y='155' text-anchor='middle'>ConcurrencyLimiter</text><text class='node-sub' x='330' y='180' text-anchor='middle'>并发许可 ×2</text><text class='node-sub' x='330' y='200' text-anchor='middle'>等待队列 ×2</text></g><g data-id='q'><rect class='node-box' x='480' y='200' width='170' height='80' rx='12'/><text class='node-label' x='565' y='235' text-anchor='middle'>等待队列</text><text class='node-sub' x='565' y='260' text-anchor='middle'>先进先出 / 栈策略</text></g><g data-id='pipe'><rect class='node-box' x='480' y='80' width='170' height='80' rx='12'/><text class='node-label' x='565' y='115' text-anchor='middle'>处理中管道</text><text class='node-sub' x='565' y='140' text-anchor='middle'>占用许可 → 处理完归还</text></g><g data-id='rej'><rect class='node-box' x='720' y='230' width='150' height='60' rx='12'/><text class='node-label' x='795' y='258' text-anchor='middle'>拒绝 503</text></g><path data-id='f1' class='flow' d='M160,55 H240,V140' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M160,125 H240' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M160,195 H240,V180' marker-end='url(#ar-g)'/><path data-id='f4' class='flow' d='M420,180 H480,V120' marker-end='url(#ar-g)'/><path data-id='f5' class='flow' d='M420,190 H480' marker-end='url(#ar-g)'/><path data-id='f6' class='flow' d='M420,205 H480,V245' marker-end='url(#ar-g)'/><path data-id='f7' class='flow' d='M650,260 H720' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 请求 1、2 获得许可", "d": "并发许可（2 个）空闲，请求直接进入后续管道处理。", "lit": ["r1", "r2", "mw"], "hot": ["f1", "f2"] },
+        { "t": "② 请求 3、4 排队", "d": "许可耗尽，新请求进入等待队列（容量 2）挂起——它们不占服务器线程，只是“等位”。", "lit": ["r3", "r4", "q"], "hot": ["f3", "f5", "f6"] },
+        { "t": "③ 请求 5 被拒", "d": "许可与队列全满——第 5 个请求被当场拒绝（默认 503 Service Unavailable）。", "lit": ["r5", "rej"], "hot": ["f7"] },
+        { "t": "④ 归还许可", "d": "处理完成的请求归还许可，等待队列中的下一个请求被唤起进入处理。", "lit": ["pipe", "q"], "hot": ["f4"] },
+        { "t": "⑤ 策略决定次序", "d": "队列策略（FIFO）：公平但旧请求可能早已超时；栈策略（LIFO）：新请求优先，响应时间更稳，但早到的请求可能永远轮不到（饥饿）。", "lit": ["q"], "hot": [] }
+      ]
+    }
+    </script>
+  </div>
+
+  <h2 id="s262"><span class="sec-no">26.2</span>并发限制中间件</h2>
+  <h3>26.2.1–26.2.2 两种等待策略的实现</h3>
+  <pre><code class="lang-cs">// 队列策略（FIFO）：基于队列的 QueuePolicy
+public class QueuePolicy : IQueuePolicy { /* ConcurrentQueue + 低锁计数 */ }
+
+// 栈策略（LIFO）：基于 ConcurrentStack —— 新请求优先
+builder.Services.AddStackPolicy(o =&gt; { o.MaxConcurrentRequests = 2; o.RequestQueueLimit = 2; });</code></pre>
+  <p>实现核心是一个<b>无锁计数器</b>：许可用 <code>Interlocked</code> 原子操作增减；等待位用队列/栈存储 <code>TaskCompletionSource</code>，归还许可时取出队首（或栈顶）并 SetResult 唤醒。</p>
+  <h3>26.2.3 处理拒绝请求</h3>
+  <pre><code class="lang-cs">app.UseConcurrencyLimiter();
+// 默认：503 Service Unavailable（空响应）
+// 想自定义：在限流中间件“之前”包一层，判断状态码后改写
+app.Use(async (ctx, next) =&gt;
+{
+    await next();
+    if (ctx.Response.StatusCode == 503 &amp;&amp; ctx.Response.ContentLength == null)
+        await ctx.Response.WriteAsync("服务繁忙，请稍后再试");
+});</code></pre>
+  <div class="callout key"><span class="cap">限流 vs .NET 7 Rate Limiting</span>本章的 ConcurrencyLimiter 只限“并发数”。.NET 7 引入的 <code>System.Threading.RateLimiting</code>（AddRateLimiter）提供了固定窗口、滑动窗口、令牌桶、并发四种算法 + 按分区（用户/IP）限流——语义更丰富。理解了本章的“许可 + 等待队列”模型，再学 RateLimiting 会非常轻松：它们共享同一个底层抽象。</div>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>限流的队列策略与栈策略如何取舍？</div><div class="qa-a"><b>参考答案</b>　队列（FIFO）先到先服务，公平但队列深处的请求等待时间长；栈（LIFO）新请求优先，整体响应时间分布更稳定（尾延迟好），代价是老请求可能饥饿。在乎公平选队列，在乎响应时间上限选栈。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>被拒绝的请求默认返回什么？如何自定义拒绝响应？</div><div class="qa-a"><b>参考答案</b>　默认 503 Service Unavailable（空响应体）。可在限流中间件之前包一层自定义：await next() 后检查 StatusCode==503 改写响应体，或替换为 JSON/重定向。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>本章的 ConcurrencyLimiter 与 .NET 7 的 RateLimiting 是什么关系？</div><div class="qa-a"><b>参考答案</b>　共享同一底层抽象（许可 + 等待队列）。ConcurrencyLimiter 只限并发数；System.Threading.RateLimiting 提供固定窗口、滑动窗口、令牌桶、并发四种算法 + 按用户/IP 分区——理解了本章模型，RateLimiting 只是“多了算法与分区维度”。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="q-title">✍️ 自测：队列策略与栈策略的本质差别？</div>
+    <label class="q-opt">A. 一个线程安全一个不是</label>
+    <label class="q-opt">B. 一个占内存一个不占</label>
+    <label class="q-opt">C. FIFO 先到先服务（公平）；LIFO 新请求优先（响应时间稳定，但先到者可能饥饿）</label>
+    <div class="q-exp">答案 C。栈策略让“刚到的请求”优先拿到空位，整体延迟分布更稳定；代价是队列深处的老请求可能长时间得不到调度。选型取决于你更在乎公平性还是尾延迟。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>从本章起进入安全三连：认证（你是谁）、授权（你能干什么）、CORS（谁能调用你）。第 27 章：认证模型与 Cookie 认证方案。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

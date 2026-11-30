@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>扩展机制进化：扩展方法 → 默认接口方法 → extension 成员</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch17">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第五部分 · 程序形态与扩展</div>
+    <h1>扩展机制进化</h1>
+    <div class="meta">扩展方法（C# 3）→ 默认接口方法（C# 8）→ extension 成员（C# 14）——"不改类型就能给它加能力"的二十年</div>
+  </div>
+
+  <p>"我能不能给 string 加个方法，但不改 string 的源码？"这个问题 C# 答了三次，每次的答案都比上一次大一圈。三次答案解决的问题不同，正好构成一张完整的决策表。</p>
+
+  <h2 id="ext">第一代：扩展方法（C# 3）</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public static class StringExtensions
+{
+    public static bool IsBlank(this string? s) =&gt; string.IsNullOrWhiteSpace(s);
+    public static string Truncate(this string s, int max) =&gt;
+        s.Length &lt;= max ? s : s[..(max - 1)] + "…";
+}
+
+"  ".IsBlank();           // 调用点像实例方法，本质是静态调用
+name.Truncate(10);</code></pre>
+  </div>
+  <p>本质：静态类的静态方法，第一个参数加 <code>this</code>。LINQ 的几百个运算符全靠它铺在 <code>IEnumerable&lt;T&gt;</code> 上。它的<b>局限清单</b>决定了后来为什么还要第二、第三代：</p>
+  <ul>
+    <li>只能伪装成<b>实例方法</b>——不能扩展静态成员（想要 <code>string.Empty</code> 风格的"类型级成员"做不到）。</li>
+    <li>不能是<b>属性</b>形态——<code>s.IsBlank</code> 必须写成 <code>s.IsBlank()</code>， chained 调用里括号噪音累积。</li>
+    <li>没有多态——扩展方法按<b>编译期静态类型</b>解析，虚方法语义不存在；派生类的同名扩展不会"覆盖"基类扩展。</li>
+    <li>解析依赖 using——命名冲突时靠"更近的命名空间优先"静默裁决，谁赢了不明显。</li>
+  </ul>
+
+  <h2 id="dim">第二代：默认接口方法（C# 8）</h2>
+  <p>它解决的是另一个问题：<b>接口的版本演进</b>。C# 8 之前，给已发布的接口加一个成员 = 破坏所有实现者；有了 DIM，接口可以带实现地添加成员，旧实现者自动继承默认行为：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public interface ILogger
+{
+    void Log(string message);
+    void LogWarning(string message) =&gt; Log($"[WARN] {message}");   // DIM
+    void LogError(Exception ex)      =&gt; Log($"[ERROR] {ex.Message}");
+
+    // 接口里还可以有静态成员与"虚"实现（C# 8 起接口支持 private/protected/static/virtual）：
+    static ILogger Null { get; } = new NullLogger();
+
+    protected virtual string Prefix =&gt; "APP";
+}
+
+class ConsoleLogger : ILogger
+{
+    public void Log(string message) =&gt; Console.WriteLine(message);
+    // LogWarning/LogError 不实现也能用；想定制就 override 风格地显式实现
+}</code></pre>
+  </div>
+  <div class="callout warn">
+    <div class="co-title">🚨 DIM 的三个硬约束</div>
+    <p>① <b>无实例状态</b>：接口不能有实例字段，DIM 里存的任何状态都得另想办法（所以它不是"接口版抽象类"的完全体）；② <b>必须经接口类型调用</b>：<code>ConsoleLogger c = new(); c.LogWarning(…)</code> 编译不过——只有声明为 <code>ILogger</code> 的变量才能访问 DIM；③ <b>struct 装箱</b>：结构体实现接口后以接口引用调用 DIM 会装箱（ch02），热点路径注意。另外运行时支持要求 .NET Core 3+，.NET Framework 4.x 上不可用。</p>
+  </div>
+  <table>
+    <tr><th></th><th>默认接口方法</th><th>抽象类</th></tr>
+    <tr><td>实例状态（字段）</td><td>无</td><td>有</td></tr>
+    <tr><td>构造函数</td><td>无</td><td>有</td></tr>
+    <tr><td>组合上限</td><td>可实现多个接口（行为可组合）</td><td>单继承</td></tr>
+    <tr><td>适用场景</td><td>已发布接口的无破坏演进、能力 mixin</td><td>共享状态 + 模板方法的基类</td></tr>
+  </table>
+
+  <h2 id="extmembers">第三代：extension 成员（C# 14）</h2>
+  <p>C# 14 直接回应第一代的两条局限——扩展终于可以是<b>属性</b>，也可以是<b>静态成员</b>：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · C# 14</span></div>
+<pre><code>public static class NumericExtensions
+{
+    extension(int n)                      // 接收者声明：块内所有成员共享
+    {
+        public bool IsEven =&gt; n % 2 == 0;             // 扩展"属性"
+        public int Squared =&gt; n * n;
+        public bool InRange(int lo, int hi) =&gt; n &gt;= lo &amp;&amp; n &lt;= hi;
+
+        public static int Zero =&gt; 0;                  // 扩展"静态成员"
+        public static int ParseOrDefault(string s) =&gt; int.TryParse(s, out var v) ? v : 0;
+    }
+}
+
+// 使用：像真成员一样
+if (x.IsEven) { … }
+int z = int.Zero;                        // 静态扩展成员直接挂在类型上
+
+// 与旧扩展方法共存：同一个静态类里可以既有 this 方法又有 extension 块
+public static class StringExtensions
+{
+    public static string Truncate(this string s, int max) =&gt; …;
+
+    extension(string s)
+    {
+        public bool IsBlank =&gt; string.IsNullOrWhiteSpace(s);   // 属性形态
+    }
+}
+
+// 消歧义：扩展属性也有静态调用形式
+bool b = StringExtensions.IsBlank(input);</code></pre>
+  </div>
+  <div class="callout note">
+    <div class="co-title">💡 C# 14 extension 的边界</div>
+    <p>扩展成员是<b>计算的、无状态的</b>：只有 expression-bodied 形态，没有后备存储（扩展字段不支持）；扩展运算符还在路线图上未落地；解析作用域与扩展方法相同（靠 using 引入）。它改变的是"调用形态"，不是"能力来源"——本质仍是静态方法的糖。</p>
+  </div>
+
+  <h2 id="decide">三代决策表</h2>
+  <table>
+    <tr><th style="width:34%">需求</th><th>用哪个</th><th>理由</th></tr>
+    <tr><td>给别人的类型加一个"操作"（函数形态）</td><td>扩展方法</td><td>最成熟、生态习惯、工具支持最好</td></tr>
+    <tr><td>给"使用频率高到像属性"的计算加糖</td><td><b>extension 属性</b>（C# 14）</td><td>调用点无括号噪音，读起来像数据</td></tr>
+    <tr><td>给类型补"类型级成员"（常量/工厂）</td><td><b>extension 静态成员</b>（C# 14）</td><td>以前只能退而求其次做成工具类</td></tr>
+    <tr><td>自己拥有的接口要演进、加默认行为</td><td><b>默认接口方法</b>（C# 8）</td><td>参与多态解析，实现者可重写</td></tr>
+    <tr><td>需要共享状态/受保护实现的公共骨架</td><td>抽象类</td><td>DIM 没有状态，别硬模拟</td></tr>
+    <tr><td>调用点必须走虚方法分派</td><td>真成员（接口/虚方法）</td><td>扩展机制全部按静态类型解析，没有多态</td></tr>
+  </table>
+
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 扩展机制的共同代价</div>
+    <p>无论哪一代：<b>可发现性差</b>（IDE 补全才见得到）、<b>可能失控</b>（同一类型被五个扩展类补丁化）、<b>命名冲突靠解析规则静默裁决</b>。团队规范建议：① 扩展类独立命名空间，避免"被迫 using"；② 命名统一 <code>XxxExtensions</code>；③ 扩展方法内部不依赖外部静态可变状态；④ 公共扩展要考虑 null 接收者（第一参数可空性标注清楚）。</p>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 默认扩展方法；C# 14 起"属性形态/静态形态"的诉求用 extension 块补；② 自己的接口演进用 DIM 并写清"默认行为可重写"的文档；③ 需要状态的公共骨架用抽象类；④ 扩展类放独立命名空间 + 统一命名；⑤ 永远记得扩展没有多态——按编译期类型解析。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

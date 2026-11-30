@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>元组、解构与 record</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch05">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第一部分 · 类型系统</div>
+    <h1>元组、解构与 record</h1>
+    <div class="meta">对应原书第 18 章（元组）· 延伸至 C# 9/10/12 的 record 与集合表达式</div>
+  </div>
+
+  <p>这一章讲的是同一个主题的三次进化：<b>"临时打包一组数据"这件事，C# 每隔几年就换一次答案</b>。看清每次换代"换掉了什么"，就理解了 C# 设计者的口味：先给出轻量、再给出不可变、最后给出零成本。</p>
+
+  <h2 id="tuple">元组：一元钱的两代人生</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 第一代 System.Tuple（引用类型，C# 4 时代引入）</span></div>
+<pre><code>Tuple&lt;string, int&gt; result = Lookup("user");
+string name = result.Item1;      // Item1、Item2……没有语义
+// 问题：堆分配、字段名没含义、嵌套元组可读性崩坏
+// → .NET Core 后基本被淘汰</code></pre>
+  </div>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 第二代 ValueTuple + 元组语法（C# 7，今天的写法）</span></div>
+<pre><code>(string Name, int Age) Lookup(string id) =&gt; ("Alice", 30);   // 命名元组
+
+var (name, age) = Lookup("user");       // 解构赋值
+Console.WriteLine($"{name} is {age}");
+
+var user = (Name: "Bob", Score: 92);    // 元组字面量
+user.Name = "Bobby";                    // 元组字段是可变的（注意！）
+
+// 交换变量、多返回值、模式匹配连用，全部顺手：
+(x, y) = (y, x);
+if (point is (0, 0)) …                  // 元组模式，见 ch13</code></pre>
+  </div>
+  <div class="callout note">
+    <div class="co-title">💡 元组的定位边界</div>
+    <p>元组是<b>方法边界内的临时载体</b>：私有方法的多返回值、LINQ 中间投影、局部解构。一旦一个元组（或其字段名）需要跨公共 API、需要加方法、需要参与继承——就该升级成 struct 或 record。判断口诀：<b>"元组是过客，类型是居民"</b>。</p>
+  </div>
+
+  <h2 id="deconstruct">解构：不只是元组的专利</h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 任何类型都能定义 Deconstruct</span></div>
+<pre><code>public class Point
+{
+    public int X { get; }
+    public int Y { get; }
+    public Point(int x, int y) =&gt; (X, Y) = (x, y);
+
+    public void Deconstruct(out int x, out int y) =&gt; (x, y) = (X, Y);
+}
+
+var (x, y) = new Point(3, 4);            // 也能解构！
+// record 自动生成 Deconstruct，与主构造函数参数同名</code></pre>
+  </div>
+
+  <h2 id="record">record：为"数据"而生的类型 <span class="vbadge">C# 9</span></h2>
+  <p>ch02 留了一个尾巴：手写 Equals/GetHashCode/ToString 是苦役。record 是官方终结这苦役的答案——一个"以值语义为核心"的引用类型，编译器替你生成全套成员：</p>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public record Order(int Id, string Sku, decimal Amount);   // 一行 = 一个完整类型
+
+var a = new Order(1, "SKU-001", 9.9m);
+var b = new Order(1, "SKU-001", 9.9m);
+
+a == b;                    // true：基于属性值的相等性
+a.ToString();              // "Order { Id = 1, Sku = SKU-001, Amount = 9.9 }"
+
+// 非破坏性变更：with 表达式
+var revised = a with { Amount = 12.5m };    // 复制 a，只改 Amount
+
+// 解构（自动生成）
+var (id, sku, amount) = a;
+
+// 继承也支持：public record PaidOrder(...) : Order(...) { }</code></pre>
+  </div>
+
+  <h3>record 的一整个家族</h3>
+  <table>
+    <tr><th>形态</th><th>版本</th><th>是什么 / 什么时候用</th></tr>
+    <tr><td><code>record X(...)</code></td><td>C# 9</td><td>不可变引用类型（record class 的简称）。业务模型、DTO、事件。多个变量共享同一实例，但相等性按值</td></tr>
+    <tr><td><code>record struct X(...)</code></td><td>C# 10</td><td>不可变值类型。小而纯的值（坐标、区间、金额），想要 record 的全套成员生成，又不想堆分配</td></tr>
+    <tr><td><code>readonly record struct</code></td><td>C# 10</td><td>推荐默认形态：彻底不可变 + 零拷贝隐患</td></tr>
+    <tr><td><code>class X { get; init; }</code></td><td>C# 9</td><td>不想用 record 但想要"构造后不可改"：init 只在对象初始化期可写</td></tr>
+  </table>
+
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">旧写法：DTO 样板</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public class UserDto
+{
+    public string Name { get; set; }
+    public string Email { get; set; }
+    public int Age { get; set; }
+    // 可变、无相等性、无保护、
+    // 每个字段都可能被中途改掉
+}</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">现代写法：不可变 + 必填</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>public record UserDto
+{
+    public required string Name { get; init; }
+    public required string Email { get; init; }
+    public int Age { get; init; }
+}
+// required(C#11) 强制初始化完整性
+// init 保证构造后不再被改
+// 需要派生版本？with { Age = 19 }</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout warn">
+    <div class="co-title">🚨 record 的三个坑</div>
+    <p>① <b>相等性是"全字段值相等"</b>——含集合引用时比较的是引用而非内容（<code>record X(int[] Data)</code> 两个实例 Data 不同则不等）；② <b>with 不会执行自定义深拷贝</b>，引用字段被共享，变更引用对象会"污染"新旧两个 record；③ <b>EF Core 等框架对引用 record 支持良好，但 record struct 作为实体主键类型要注意默认相等性与数据库映射</b>。拿不准时记住：record 适合"值一样的两个对象就算同一个"的建模，实体（有身份、会变化）仍用 class。</p>
+  </div>
+
+  <h2 id="collection">集合表达式：数据字面量的最后一块拼图 <span class="vbadge">C# 12</span></h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 目标类型的集合字面量</span></div>
+<pre><code>int[] numbers = [1, 2, 3, 4];                  // 数组
+List&lt;int&gt; list = [1, 2, 3];                    // List
+Span&lt;int&gt; span = [1, 2, 3];                    // 栈上分配，零堆压力
+int[][] grid = [[1, 2], [3, 4]];               // 嵌套
+List&lt;int&gt; merged = [.. a, .. b, 99];           // 展开运算符（spread）
+
+// 编译器按目标类型选最优实现：能 stackalloc 的 stackalloc，
+// 能精确 sizing 的精确 sizing —— 写法统一，性能各自最优</code></pre>
+  </div>
+  <p>它和元组一起补齐了"数据字面量"版图：对象用 record 主构造、集合用 <code>[..]</code>、临时打包用 <code>(a, b)</code>。从此"造一组数据"在 C# 里有了和 Python/JS 同级别的轻量写法。</p>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 方法内部临时打包 → 元组；② 跨边界传递的数据形状 → record（引用）或 readonly record struct（小值）；③ 有身份会变化的实体 → class + required/init；④ 任何"基于旧对象改两三个字段"的场景 → <code>with</code>；⑤ 集合初始化一律用集合表达式，淘汰 <code>new List&lt;int&gt; { 1, 2 }</code> 与双重类型书写；⑥ DTO 一律 init，不提供 set。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

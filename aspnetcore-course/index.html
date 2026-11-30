@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASP.NET Core 6 框架揭秘 · 交互式课程</title>
+<meta name="description" content="基于蒋金楠《ASP.NET Core 6框架揭秘》的交互式中文教程：依赖注入、配置、日志、承载系统、Kestrel 与 12 大中间件，每个概念都可以一步一步“看见”。">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-page="home">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-logo">6</span>ASP.NET Core 6 框架揭秘</a>
+  <div class="spacer"></div>
+  <span class="crumb-path">交互式课程 · 全 30 章</span>
+</header>
+
+<section class="home-hero">
+  <div class="kicker">INTERACTIVE COURSE · 交互式课程</div>
+  <h1>ASP.NET Core 6<br>框架<span class="hl">揭秘</span></h1>
+  <p class="sub">基于蒋金楠《ASP.NET Core 6 框架揭秘》整理的交互式中文教程。从一行 Minimal API 出发，深入依赖注入、配置、日志、承载系统与 Kestrel，再穿过 12 个中间件——每一个概念，都是一张可以<b>一步一步走进去</b>的图。</p>
+  <div class="hero-cta">
+    <a class="btn-big" href="chapters/ch01.html">开始学习 →</a>
+    <a class="btn-big ghost" href="#courseMap">浏览课程地图</a>
+  </div>
+  <div class="home-stats">
+    <div class="stat"><b>30</b><span>章详细教程</span></div>
+    <div class="stat"><b>5</b><span>大篇章</span></div>
+    <div class="stat"><b>20+</b><span>交互式图解</span></div>
+    <div class="stat"><b>100+</b><span>演示实例</span></div>
+    <div class="stat"><b>991</b><span>页原书精华</span></div>
+  </div>
+</section>
+
+<section class="hero-pipeline">
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "一个 HTTP 请求在 ASP.NET Core 中的一生",
+      "svg": "<svg viewBox='0 0 900 320' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker></defs><g data-id='client'><rect class='node-box' x='30' y='130' width='120' height='60' rx='12'/><text class='node-label' x='90' y='157' text-anchor='middle'>浏览器</text><text class='node-sub' x='90' y='176' text-anchor='middle'>HttpClient / fetch</text></g><path data-id='r1' class='flow' d='M150,160 H240' marker-end='url(#ar-g)'/><g data-id='kestrel'><rect class='node-box node-accent' x='240' y='122' width='130' height='76' rx='12'/><text class='node-label' x='305' y='152' text-anchor='middle'>Kestrel</text><text class='node-sub' x='305' y='172' text-anchor='middle'>IServer · 监听/解析</text></g><path data-id='r2' class='flow' d='M370,160 H440' marker-end='url(#ar-g)'/><g data-id='pipe'><rect x='440' y='70' width='290' height='180' rx='16' fill='none' stroke='rgba(34,28,23,.35)' stroke-dasharray='6 5'/><text class='node-sub' x='585' y='94' text-anchor='middle'>中间件管道（顺序构建 · 逆序回溯）</text></g><g data-id='m1'><rect class='node-box' x='455' y='108' width='80' height='44' rx='10'/><text class='node-label' x='495' y='135' text-anchor='middle'>M1</text></g><g data-id='m2'><rect class='node-box' x='545' y='108' width='80' height='44' rx='10'/><text class='node-label' x='585' y='135' text-anchor='middle'>M2</text></g><g data-id='m3'><rect class='node-box' x='635' y='108' width='80' height='44' rx='10'/><text class='node-label' x='675' y='135' text-anchor='middle'>M3</text></g><path data-id='r3' class='flow' d='M730,160 H790' marker-end='url(#ar-g)'/><g data-id='ep'><rect class='node-box' x='790' y='130' width='90' height='60' rx='12'/><text class='node-label' x='835' y='157' text-anchor='middle'>终结点</text><text class='node-sub' x='835' y='176' text-anchor='middle'>Handler</text></g><path data-id='b1' class='flow' d='M790,215 H720' marker-end='url(#ar-g)'/><path data-id='b2' class='flow' d='M635,215 H545' marker-end='url(#ar-g)'/><path data-id='b3' class='flow' d='M455,215 H370' marker-end='url(#ar-g)'/><path data-id='b4' class='flow' d='M240,215 H150' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 发起请求", "d": "浏览器（或任何 HttpClient）向 <code>http://localhost:5000</code> 发出 HTTP 请求。对框架而言，一切从字节流开始。", "lit": ["client"], "hot": ["r1"] },
+        { "t": "② 服务器接收", "d": "默认服务器 <b>Kestrel</b> 在监听端口上完成 TCP 接收、HTTP 解析，把字节组装成 <code>HttpContext</code>（请求 + 响应的抽象）。", "lit": ["client", "kestrel"], "hot": ["kestrel"] },
+        { "t": "③ 交给管道", "d": "服务器把 <code>HttpContext</code> 递交给承载系统构建好的中间件管道——就是你在 <code>Program.cs</code> 里 <code>app.Use…</code> 的那串注册。", "lit": ["client", "kestrel", "pipe", "m1"], "hot": ["r2"] },
+        { "t": "④ 顺序处理", "d": "中间件按注册顺序依次执行，每个中间件都可以改写请求、短路返回，或者调用下一个中间件（<code>await _next(context)</code>）。", "lit": ["pipe", "m1", "m2", "m3"], "hot": [] },
+        { "t": "⑤ 终结点执行", "d": "路由中间件根据 URL 匹配终结点（Minimal API 的 <code>MapGet</code>、MVC 的 Action…），真正执行业务逻辑，产生响应内容。", "lit": ["pipe", "ep"], "hot": ["r3"] },
+        { "t": "⑥ 逆序回溯", "d": "响应沿管道<b>逆序</b>流回：M3 之后是 M2，再是 M1——这正是异常处理、响应缓存等中间件能“后发先至”的原因。", "lit": ["pipe", "m3", "m2", "m1"], "hot": ["b1", "b2", "b3"] },
+        { "t": "⑦ 返回客户端", "d": "Kestrel 把响应序列化为 HTTP 报文发回浏览器，<code>HttpContext</code> 被释放。一次请求的一生到此结束。", "lit": ["client", "kestrel", "pipe", "ep"], "hot": ["b4"] }
+      ]
+    }
+    </script>
+  </div>
+</section>
+
+<div class="map-section">
+  <h2>这门课讲什么</h2>
+  <p style="color:var(--ink-soft);max-width:760px">全书内容围绕 ASP.NET Core 最核心的部分——<b>由一个服务器和若干中间件构建的管道</b>。五个篇章层层递进：先动手体验编程，再吃透五大基础框架，然后揭秘承载系统与服务器，最后逐个击破 12 个常用中间件。</p>
+  <div class="feature-grid" style="margin:26px 0 10px">
+    <div class="feature"><div class="fi" style="background:rgba(194,64,42,.12)">🕹</div><h4>交互式图解</h4><p>管道、生命周期、配置流……每个架构图都可以一步步点播，箭头会告诉你数据流向。</p></div>
+    <div class="feature"><div class="fi" style="background:rgba(91,84,184,.12)">🧪</div><h4>体验先行</h4><p>沿袭原书“体验先行、设计贯通、应用扩展”的路线：先跑通演示实例，再讲背后的设计与原理。</p></div>
+    <div class="feature"><div class="fi" style="background:rgba(47,125,109,.12)">🔬</div><h4>框架模拟</h4><p>用几十行代码模拟框架内部实现——亲手“造一个 Kestrel / 依赖注入容器”，原理自然通透。</p></div>
+    <div class="feature"><div class="fi" style="background:rgba(31,95,158,.12)">📈</div><h4>学习进度</h4><p>侧边栏实时记录已读章节，进度持久保存在浏览器本地，随时接着上次继续。</p></div>
+  </div>
+
+  <h2 id="courseMapTitle" style="margin-top:80px">课程地图</h2>
+  <div id="courseMap"></div>
+
+  <div class="callout key" style="margin-top:50px">
+    <span class="cap">写在前面</span>
+    本站是《ASP.NET Core 6 框架揭秘》（蒋金楠 著，电子工业出版社）的学习笔记与再创作，章节结构与原书一一对应，页码范围标注在各章卡片上。推荐配合原书与作者博客（cnblogs.com/artech）一起食用；本站内容仅用于学习交流。
+  </div>
+</div>
+
+<footer>
+  <p><b>ASP.NET Core 6 框架揭秘 · 交互式课程</b> — 学习笔记站点。</p>
+  <p>原书：蒋金楠《ASP.NET Core 6 框架揭秘》（上、下册），电子工业出版社 · Broadview。作者博客：http://www.cnblogs.com/artech。</p>
+</footer>
+
+<script src="assets/data/toc.js"></script>
+<script src="assets/js/highlight.js"></script>
+<script src="assets/js/stepper.js"></script>
+<script src="assets/js/nav.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导读：换个姿势读懂这本书</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch00">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">导读</div>
+    <h1>导读：换个姿势读懂这本书</h1>
+    <div class="meta">原书：《深入解析 C#（第4版）》Jon Skeet 著 · 本指南为围绕其主题独立重写的原创内容</div>
+  </div>
+
+  <h2 id="why">为什么原书会"难懂"</h2>
+  <p>《深入解析 C#》公认是一本好书，也是公认<b>不好啃</b>的一本书。难懂的原因其实非常明确，弄清楚之后"卡壳"会好受很多：</p>
+  <ul>
+    <li><b>版本驱动的结构</b>。原书按 C# 2 → 3 → 4 → 5 → 6 → 7 的版本顺序讲特性，每一章都假设你已经"活在"上一个版本里。可今天你上手就是 C# 12/13 的项目文件、auto 属性、lambda 到处飞——再回头学"C# 1 怎么用委托"，视角是错位的：书在向前演进，你却在倒着考古。</li>
+    <li><b>机制讲解密度高</b>。原书的强项是"把编译器背着你干的事讲清楚"：闭包怎么捕获变量、迭代器状态机如何重入、async 状态机如何重写方法。这些内容一旦跳读、前面没有铺垫，就会变成天书。</li>
+    <li><b>对比代码有"考古感"</b>。为了讲清楚一个特性"省掉了什么"，原书经常先给出上一代写法（例如 C# 1 的显式委托类型），再用新特性重写。如果你不熟悉上一代写法，第一步就劝退。</li>
+    <li><b>时代背景差异</b>。原书成书于 2016–2019 年：.NET Core 刚开源、C# 8 还在预览。今天来看，书里"即将到来"的很多东西（可空引用类型、switch 表达式、异步流）早已是日常；而书里未提及的 C# 9→14（record、主构造函数、集合表达式、extension 成员）才是当下真正的新常态。</li>
+  </ul>
+
+  <div class="callout note">
+    <div class="co-title">💡 本指南的解法</div>
+    <p><b>把"版本驱动"重排成"主题驱动"</b>：每个主题（泛型、可空性、委托、LINQ、异步……）用一条完整的演化线讲完——从 C# 1 的起点，到今天的最新写法，中间每个版本"为什么改"都交代清楚。你不再需要在脑子里切换版本，而是顺着一条河从源头漂到入海口。</p>
+  </div>
+
+  <h2 id="map">原书章节 → 本指南章节 对照表</h2>
+  <p>下面这张表覆盖原书全部 15 章的主题。卡在哪一章，就跳到对应主题：</p>
+  <table>
+    <tr><th style="width:26%">原书章节（主题）</th><th>对应本指南</th><th style="width:22%">卡壳常见原因</th></tr>
+    <tr><td>第 1 章 · C# 演化与 .NET 平台</td><td><a href="ch01.html">ch01 · C# 演化全景图</a></td><td>版本/平台命名混乱（Framework、Core、.NET 5+）</td></tr>
+    <tr><td>第 2 章 · C# 1 基础（类型系统铺垫）</td><td><a href="ch02.html">ch02 · 类型系统基石</a></td><td>值/引用类型、装箱这些"想当然"的概念没打牢</td></tr>
+    <tr><td>第 3 章 · 泛型（C# 2）</td><td><a href="ch03.html">ch03 · 泛型</a></td><td>约束、协变逆变的抽象推导方式</td></tr>
+    <tr><td>第 4 章 · 可空值类型（C# 2）</td><td><a href="ch04.html">ch04 · 可空性三部曲</a></td><td>把 Nullable&lt;T&gt; 和可空引用类型搞混</td></tr>
+    <tr><td>第 5 章 · 匿名方法与委托（C# 2）</td><td><a href="ch06.html">ch06 · 委托进化史</a></td><td>闭包捕获变量、变量提升</td></tr>
+    <tr><td>第 6 章 · 迭代器（C# 2，yield）</td><td><a href="ch07.html">ch07 · 迭代器与延迟执行</a></td><td>状态机重入、多次枚举</td></tr>
+    <tr><td>第 7 章 · C# 2 收尾（分部方法等杂项）</td><td><a href="ch12.html">ch12 · 简化语法全家桶</a>（并入现代语境）</td><td>特性琐碎、单独讲记不住</td></tr>
+    <tr><td>第 8–10 章 · C# 3：lambda、表达式树、扩展方法、LINQ</td><td><a href="ch06.html">ch06</a>、<a href="ch07.html">ch07</a>、<a href="ch08.html">ch08 · LINQ</a></td><td>延迟执行语义、IQueryable 与 IEnumerable 的区别</td></tr>
+    <tr><td>第 11 章 · C# 4：dynamic 与 DLR</td><td><a href="ch09.html">ch09 · dynamic 与 DLR</a></td><td> binder 概念、与反射的关系</td></tr>
+    <tr><td>第 12 章 · C# 4 互操作杂项</td><td><a href="ch12.html">ch12</a>（可选/命名实参并入）</td><td>与 COM 时代绑定，现代意义已弱化</td></tr>
+    <tr><td>第 13 章 · async/await 用法（C# 5）</td><td><a href="ch10.html">ch10 · async/await 实战</a></td><td>阻塞 vs 等待、死锁成因</td></tr>
+    <tr><td>第 14 章 · 编译器状态机（全节最硬）</td><td><a href="ch11.html">ch11 · async/await 编译器原理</a></td><td>没有铺垫直接读反编译代码</td></tr>
+    <tr><td>第 15 章 · C# 6 表达式主体成员等</td><td><a href="ch12.html">ch12 · 简化语法全家桶</a></td><td>散、碎、无主线</td></tr>
+    <tr><td>第 16 章 · 内插字符串与 nameof（C# 6）</td><td><a href="ch12.html">ch12</a>（含 C# 11 原始字符串字符串的最新演进）</td><td>内容偏简单，原书篇幅反而最啰嗦</td></tr>
+    <tr><td>第 17 章 · C# 6 其余（空值条件运算符等）</td><td><a href="ch04.html">ch04</a> + <a href="ch12.html">ch12</a></td><td>——</td></tr>
+    <tr><td>第 18 章 · 元组与 ValueTuple（C# 7）</td><td><a href="ch05.html">ch05 · 元组、解构与 record</a></td><td>为何不用引用元组的来龙去脉</td></tr>
+    <tr><td>第 19 章 · 模式匹配（C# 7）</td><td><a href="ch13.html">ch13 · 模式匹配全解</a>（一直讲到 C# 11 列表模式）</td><td>原书只讲了一半，后面三个版本还在继续膨胀</td></tr>
+    <tr><td>第 20 章 · ref return / ref local（C# 7）</td><td><a href="ch14.html">ch14 · ref 家族与高性能</a>（延伸到 Span&lt;T&gt;）</td><td>脱离 Span 场景看不出价值</td></tr>
+    <tr><td>第 21 章 · C# 7 小特性（out 变量、局部函数）</td><td><a href="ch12.html">ch12</a></td><td>——</td></tr>
+    <tr><td>第 22 章 · C# 8 展望（可空引用类型、异步流等）</td><td><a href="ch04.html">ch04</a>、<a href="ch07.html">ch07</a>、<a href="ch20.html">ch20 · C# 8→14 全景索引</a>（细节已拆进 ch15–ch19）</td><td>原书只是推测，早已落地，且有大量后续演进</td></tr>
+  </table>
+
+  <h2 id="route">三条学习路线</h2>
+  <h3>路线 A · "我是被现代代码绕晕的"</h3>
+  <p>上手了一个 2025 年的 .NET 项目，看不懂同事的写法（record、模式匹配、async 一把梭）。<b>读法</b>：ch20（新特性全景索引）→ ch21（现代写法风格）→ 按需回查 ch05、ch10、ch13。</p>
+  <h3>路线 B · "我要把原书啃完"</h3>
+  <p>目标是真的吃透机制。<b>读法</b>：先读本指南 ch02（类型基石）和 ch06/ch07（委托与迭代器，这是原书第 2、3 部分的两块基石），再回原书按章推进；遇到硬章（async 状态机）先看本指南 ch11 的图解版再回去啃细节。</p>
+  <h3>路线 C · "我只想知道该怎么写"</h3>
+  <p>不关心考古，只想产出符合 2026 年审美的代码。<b>读法</b>：ch21 → ch22 速查表当字典用；每一章末尾都有"现代写法"结论框，直接抄结论也行。</p>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 本指南的每个主题都按这个模板讲</div>
+    <p>① <b>起点</b>：这个特性诞生前，代码是怎么写的、痛在哪；② <b>演进</b>：每个版本加了什么、为什么这么改；③ <b>取舍</b>：什么场景该用、什么场景别用；④ <b>现代写法</b>：2026 年的推荐姿势；⑤ <b>自测</b>：每章末尾 5 道问答题（选择判分 + 简答自评），读完立刻检验。</p>
+  </div>
+
+  <div class="callout hard">
+    <div class="co-title">🧨 原书公认最难的三个地方</div>
+    <p><b>闭包捕获</b>（for 循环里捕获循环变量为什么是坑）→ 本指南 ch06 给出逐步图解；<b>迭代器/异步状态机</b> → ch07 与 ch11 各有一份"编译器替你写的代码"还原；<b>协变逆变</b> → ch03 用三个反例讲明白，不绕抽象论证。</p>
+  </div>
+</article>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

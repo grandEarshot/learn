@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 21 章 异常处理 · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch21" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#c2402a"></span>第 5 篇 · 中间件</span>
+    <h1><span class="chnum" style="background:#c2402a">21</span>异常处理</h1>
+    <p class="lede">管道中一旦有中间件抛出异常，回溯阶段就能捕获它——异常处理中间件正是“逆序回溯”机制的最佳应用。本章拆解开发者异常页（DeveloperExceptionPage）、异常处理器（ExceptionHandler，含重执行管道的机制）与响应状态码页面（StatusCodePages）三层体系。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P753–782</span><span class="chip">#DeveloperExceptionPage</span><span class="chip">#ExceptionHandler</span><span class="chip">#StatusCodePages</span></div>
+  </div>
+
+  <h2 id="s211"><span class="sec-no">21.1</span>呈现错误信息</h2>
+  <pre><code class="lang-cs">var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+    app.UseDeveloperExceptionPage();      // ① 开发者异常页：堆栈/查询串/Cookie 全暴露
+else
+    app.UseExceptionHandler("/error");    // ② 生产环境：重定向（内部重执行）到 /error 路径
+app.UseStatusCodePages();                 // ③ 无人处理的 4xx/5xx 空响应 → 友好提示页
+app.MapGet("/error", () =&gt; Results.Problem("服务暂时不可用"));
+app.Run();</code></pre>
+
+  <h2 id="s212"><span class="sec-no">21.2</span>开发者异常页面</h2>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "异常在管道中的传播与捕获",
+      "svg": "<svg viewBox='0 0 900 320' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='ep'><rect class='node-box node-accent' x='30' y='130' width='190' height='80' rx='12' fill='#fff6f2'/><text class='node-label' x='125' y='160' text-anchor='middle'>UseDeveloperExceptionPage</text><text class='node-sub' x='125' y='182' text-anchor='middle'>try { await next } catch</text></g><g data-id='biz'><rect class='node-box' x='280' y='130' width='160' height='80' rx='12'/><text class='node-label' x='360' y='160' text-anchor='middle'>业务中间件</text><text class='node-sub' x='360' y='182' text-anchor='middle'>throw!</text></g><g data-id='r'><rect class='node-box' x='500' y='130' width='150' height='80' rx='12'/><text class='node-label' x='575' y='160' text-anchor='middle'>路由/终结点</text><text class='node-sub' x='575' y='182' text-anchor='middle'>handler 抛异常</text></g><g data-id='resp'><rect class='node-box' x='700' y='130' width='170' height='80' rx='12'/><text class='node-label' x='785' y='160' text-anchor='middle'>500 + 异常页</text><text class='node-sub' x='785' y='182' text-anchor='middle'>堆栈/环境/Headers</text></g><g data-id='d'><rect class='node-box' x='280' y='260' width='160' height='50' rx='12'/><text class='node-label' x='360' y='285' text-anchor='middle'>DeveloperPageExceptionFilter</text></g><path data-id='f1' class='flow' d='M220,170 H280' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M440,170 H500' marker-end='url(#ar-g)'/><path data-id='bk' class='flow' d='M575,130 H360' marker-end='url(#ar-g)'/><path data-id='bk2' class='flow' d='M280,170 H220' marker-end='url(#ar-g)'/><path data-id='out' class='flow' d='M125,210 V180' marker-end='url(#ar-g)'/><path data-id='fs' class='flow' d='M360,210 V260' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① try-catch 包裹", "d": "开发者异常页中间件的本质：await next(context) 外面套 try-catch——依赖的就是中间件回溯机制。", "lit": ["ep"], "hot": [] },
+        { "t": "② 异常抛出", "d": "终结点或业务中间件抛出异常，请求在回溯阶段逐层向上传播。", "lit": ["biz", "r"], "hot": ["f1", "f2", "bk"] },
+        { "t": "③ 异常处理器链", "d": "DeveloperExceptionPageMiddleware 维护一组 IDeveloperPageExceptionFilter，可以定制某些异常的呈现（如编译异常显示诊断报告）。", "lit": ["biz", "d"], "hot": ["fs"] },
+        { "t": "④ 呈现错误页", "d": "响应被清空并重写为 500 + 富文本异常页（源码上下文、堆栈、请求信息）。", "lit": ["ep", "resp"], "hot": ["bk2", "out"] },
+        { "t": "⑤ 生产环境禁用", "d": "异常页会泄露源码路径与堆栈，只在 IsDevelopment() 下注册；生产环境交给 ExceptionHandlerMiddleware。", "lit": ["resp"], "hot": [] }
+      ]
+    }
+    </script>
+  </div>
+
+  <h2 id="s213"><span class="sec-no">21.3</span>异常处理器</h2>
+  <h3>21.3.1 ExceptionHandlerMiddleware 的“重执行”机制</h3>
+  <div class="callout key"><span class="cap">核心原理</span>捕获异常后，ExceptionHandlerMiddleware 不会简单写一个 500，而是把请求 <b>Path 改写为错误处理路径（如 /error），重新执行一遍管道</b>——原来的响应被清空、状态码重置为 500，由 /error 的终结点生成最终错误响应。这保证了错误页能复用视图引擎、序列化器等一切管道设施。</div>
+  <pre><code class="lang-cs">// 捕获后可读取的信息
+app.MapGet("/error", (IExceptionHandlerPathFeature f) =&gt; Results.Problem(
+    $"路径 {f.Path} 发生异常：{f.Error?.Message}"));
+
+// .NET 6 起可以只写一个“处理函数”
+app.UseExceptionHandler(a =&gt; a.Run(async ctx =&gt;
+    await ctx.Response.WriteAsJsonAsync(new { error = "内部错误" })));</code></pre>
+  <ul class="face">
+    <li><b>IExceptionHandlerPathFeature</b>：携带原始 Path 与 Exception 对象。</li>
+    <li><b>清除缓存</b>：重执行前会清空已产生的响应（含 Set-Cookie）与状态码，避免“半截响应 + 错误页”。</li>
+    <li><b>404 响应</b>：路由未匹配（Endpoint 为 null）时，可配置 <code>UseStatusCodePages</code> 或自定义中间件呈现 404 页面——ExceptionHandler 只处理“已抛出”的异常。</li>
+  </ul>
+
+  <h2 id="s214"><span class="sec-no">21.4</span>响应状态码页面</h2>
+  <pre><code class="lang-cs">app.UseStatusCodePages();                       // 文本提示（404 → "404 Not Found" 等）
+app.UseStatusCodePagesWithReExecute("/error/{0}"); // 内部重执行（URL 不变）
+app.UseStatusCodePagesWithRedirects("/error/{0}"); // 302 重定向（URL 改变）
+
+// Lambda 形式完全定制
+app.UseStatusCodePages(ctx =&gt; {
+    ctx.HttpContext.Response.ContentType = "text/html; charset=utf-8";
+    return ctx.HttpContext.Response.WriteAsync($"&lt;h1&gt;出错了：{ctx.HttpContext.Response.StatusCode}&lt;/h1&gt;");
+});</code></pre>
+  <ul class="face">
+    <li>StatusCodePagesMiddleware 只在“响应为 4xx/5xx 且<b>响应体为空</b>”时介入（Body.Length 为 0 才动手），不会覆盖业务已写的内容。</li>
+    <li><b>阻止处理异常</b>：某些中间件想自己处理状态码，可设置 <code>HttpContext.Response.StatusCode 已经处理过</code> 标记（如认证中间件的 401）。</li>
+  </ul>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>ExceptionHandlerMiddleware 捕获异常后为什么要“重执行一遍管道”而不是直接写 500 响应？</div><div class="qa-a"><b>参考答案</b>　重执行（Path 改写到 /error）让错误响应能复用管道全部能力：视图渲染、ProblemDetails 序列化、多格式协商。原始 Path 与异常通过 IExceptionHandlerPathFeature 传递；执行前会清空半截响应与状态码，避免“残缺内容 + 错误页”混在一起。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>StatusCodePagesMiddleware 何时介入？什么情况下它会“不处理”？</div><div class="qa-a"><b>参考答案</b>　仅当响应是 4xx/5xx 且<b>响应体为空</b>时介入（Body.Length 为 0 才动手），因此不会覆盖业务已写内容。同时，其他中间件可通过标记“已处理”阻止它介入（如认证中间件自己要处理 401）。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>开发者异常页为什么只在 IsDevelopment() 下注册？</div><div class="qa-a"><b>参考答案</b>　异常页会完整暴露堆栈、源码上下文、请求头、Cookie 与环境变量——这是调试利器也是信息泄露源。生产环境统一交给 ExceptionHandlerMiddleware 重执行到安全的错误页。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="A">
+    <div class="q-title">✍️ 自测：ExceptionHandlerMiddleware 捕获异常后为什么选择“重执行管道”而不是直接写响应？</div>
+    <label class="q-opt">A. 让错误页也能走视图渲染/序列化等管道能力，且保留原始请求上下文（Path 携带在 IExceptionHandlerPathFeature）</label>
+    <label class="q-opt">B. 为了更快</label>
+    <label class="q-opt">C. 为了记录日志</label>
+    <div class="q-exp">答案 A。重执行让 /error 终结点可以返回 ProblemDetails、Razor 页面等任意复杂响应；原始 Path 与异常通过 IExceptionHandlerPathFeature 传递。直接写死字符串会牺牲全部管道能力。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>异常处理管“出错”，响应缓存管“不出错时怎么更快”。第 22 章：HTTP-Cache 语义与 ResponseCachingMiddleware。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

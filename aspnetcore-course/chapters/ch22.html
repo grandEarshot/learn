@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 22 章 响应缓存 · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch22" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#c2402a"></span>第 5 篇 · 中间件</span>
+    <h1><span class="chnum" style="background:#c2402a">22</span>响应缓存</h1>
+    <p class="lede">响应缓存复用的是“HTTP 响应”而非“业务数据”。它建立在 HTTP-Cache 标准语义（Cache-Control、Vary、ETag）之上，由 ResponseCachingMiddleware 在服务端存储与回放响应。本章讲清缓存维度、缓存屏蔽、新鲜度检验，以及中间件的内部实现。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P783–802</span><span class="chip">#Cache-Control</span><span class="chip">#Vary</span><span class="chip">#ResponseCaching</span></div>
+  </div>
+
+  <h2 id="s221"><span class="sec-no">22.1</span>缓存响应内容</h2>
+  <h3>22.1.1–22.1.2 基于路径的缓存与更多维度</h3>
+  <pre><code class="lang-cs">app.MapGet("/weather/{city}", () =&gt; Results.Ok(GetWeather()))
+   .CacheOutput(o =&gt; o.Expire(TimeSpan.FromMinutes(5)));  // .NET 7 的 Output Cache；
+// 本节的主角是传统 ResponseCaching：
+
+app.UseResponseCaching();     // 必须在静态文件/路由之前注册
+app.MapGet("/products", (HttpContext ctx) =&gt;
+{
+    ctx.Response.GetTypedHeaders().CacheControl =
+        new CacheControlHeaderValue { Public = true, MaxAge = TimeSpan.FromMinutes(10) };
+    return Results.Json(GetProducts());
+});</code></pre>
+  <ul class="face">
+    <li>缓存键默认 = <b>请求路径</b>（含查询串？默认不含，见 Vary）；引入其他维度靠 <code>Vary</code> 头：按指定的请求头值区分缓存条目。</li>
+    <li><b>缓存屏蔽（Vary 之外）</b>：带 Authorization、Set-Cookie 的响应不可缓存；某些指令组合（no-cache、private）会让中间件直接放行。</li>
+  </ul>
+
+  <h2 id="s222"><span class="sec-no">22.2</span>HTTP-Cache 语义</h2>
+  <table style="width:100%">
+    <tr><th>指令/头</th><th>含义</th></tr>
+    <tr><td><code>Cache-Control: public / private</code></td><td>允许共享缓存（CDN/代理）还是仅浏览器私有缓存</td></tr>
+    <tr><td><code>max-age / s-maxage</code></td><td>新鲜期（秒）；s-maxage 针对共享缓存</td></tr>
+    <tr><td><code>no-cache / no-store</code></td><td>使用前须验证 / 完全不存储</td></tr>
+    <tr><td><code>Vary</code></td><td>按哪些请求头维度区分缓存（如 Vary: Accept-Language）</td></tr>
+    <tr><td><code>ETag / If-None-Match</code></td><td>内容指纹；304 Not Modified 表示沿用本地副本</td></tr>
+    <tr><td><code>Age / Date</code></td><td>缓存已在共享缓存中停留的时间，用于计算剩余新鲜度</td></tr>
+  </table>
+  <h3>22.2.3 新鲜度检验</h3>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "一次响应缓存的判定流程",
+      "svg": "<svg viewBox='0 0 900 330' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='req'><rect class='node-box' x='30' y='140' width='150' height='60' rx='12'/><text class='node-label' x='105' y='168' text-anchor='middle'>GET /products</text></g><g data-id='able'><rect class='node-box' x='240' y='130' width='170' height='80' rx='12'/><text class='node-label' x='325' y='160' text-anchor='middle'>可缓存判定</text><text class='node-sub' x='325' y='185' text-anchor='middle'>方法/指令/屏蔽条件</text></g><g data-id='hit'><rect class='node-box' x='470' y='50' width='170' height='70' rx='12' fill='#f2f8f3'/><text class='node-label' x='555' y='80' text-anchor='middle'>命中 &amp; 新鲜</text><text class='node-sub' x='555' y='102' text-anchor='middle'>直接回放缓存响应</text></g><g data-id='stale'><rect class='node-box' x='470' y='140' width='170' height='70' rx='12'/><text class='node-label' x='555' y='170' text-anchor='middle'>命中 &amp; 不新鲜</text><text class='node-sub' x='555' y='192' text-anchor='middle'>If-None-Match 验证</text></g><g data-id='miss'><rect class='node-box' x='470' y='230' width='170' height='70' rx='12'/><text class='node-label' x='555' y='260' text-anchor='middle'>未命中</text><text class='node-sub' x='555' y='282' text-anchor='middle'>执行终结点</text></g><g data-id='save'><rect class='node-box node-accent' x='700' y='140' width='170' height='80' rx='12' fill='#fff6f2'/><text class='node-label' x='785' y='170' text-anchor='middle'>存储响应</text><text class='node-sub' x='785' y='192' text-anchor='middle'>按缓存键写入</text></g><path data-id='f1' class='flow' d='M180,170 H240' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M410,160 H470,V85' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M410,170 H470' marker-end='url(#ar-g)'/><path data-id='f4' class='flow' d='M410,185 H470,V265' marker-end='url(#ar-g)'/><path data-id='f5' class='flow' d='M640,175 H700' marker-end='url(#ar-g)'/><path data-id='f6' class='flow' d='M640,265 H700,V200' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 可缓存判定", "d": "中间件先看“这次响应能否缓存”：GET/HEAD、无 Authorization/Set-Cookie、Cache-Control 允许存储。任何一条不满足即直接放行。", "lit": ["req", "able"], "hot": ["f1"] },
+        { "t": "② 命中且新鲜", "d": "缓存键（路径 + Vary 头值）命中且仍在 max-age 内 → 直接回放缓存副本，附 Age 头，<b>不执行终结点</b>。", "lit": ["able", "hit"], "hot": ["f2"] },
+        { "t": "③ 命中但过期", "d": "若客户端带 If-None-Match/If-Modified-Since，做新鲜度再验证：一致则 304；否则重新生成。", "lit": ["stale"], "hot": ["f3"] },
+        { "t": "④ 未命中", "d": "正常执行后续管道与终结点。", "lit": ["miss"], "hot": ["f4"] },
+        { "t": "⑤ 存储响应", "d": "响应经过中间件回溯阶段被截获，若符合条件则按缓存键写入内存缓存（内部就是 IMemoryCache 风格的存储）。", "lit": ["stale", "save"], "hot": ["f5", "f6"] }
+      ]
+    }
+    </script>
+  </div>
+
+  <h2 id="s223"><span class="sec-no">22.3</span>中间件内部实现</h2>
+  <ul class="face">
+    <li><b>缓存上下文对象</b>：ResponseCachingContext 保存缓存键、原始请求头、响应头快照（OnStarting 时抓取）。</li>
+    <li><b>缓存策略</b>：ResponseCacheEntry = 响应头 + Body（缓冲为 byte[]）。Vary 维度与主键共同构成查找键。</li>
+    <li><b>缓存键</b>：默认 <code>RequestPath（小写）</code>；Vary 头逐个附加 <code>key=value</code>。</li>
+    <li><b>读/写</b>：命中时把缓存的 Headers 重放并流式输出 Body；未命中时包装响应流（Body大小限制 SizeLimit 默认 100MB）截获写入。</li>
+    <li><b>注册</b>：UseResponseCaching() 放在管道前部（异常处理之后、静态文件/路由之前）。</li>
+  </ul>
+  <div class="callout warn"><span class="cap">ResponseCaching vs Output Caching</span>ResponseCaching 严格遵循 HTTP 语义（客户端/代理都可参与，受各种屏蔽条件限制）；.NET 7 引入的 Output Caching 则是纯服务端缓存，语义宽松、支持按 Tag 失效。理解了本章的 HTTP-Cache 语义，Output Caching 只是“少了束缚”的版本。</div>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>哪些响应会被 ResponseCachingMiddleware“屏蔽”？</div><div class="qa-a"><b>参考答案</b>　非 GET/HEAD 方法；带 Authorization 头（用户绑定）；带 Set-Cookie（会话绑定）；Cache-Control 含 no-store/no-cache/private；状态码非 200 等。任何一条命中即直接放行不缓存——这也是带认证的 API 很少能直接用它的原因。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>Vary 头在缓存键里扮演什么角色？ResponseCaching 与 Output Caching 的本质差别是什么？</div><div class="qa-a"><b>参考答案</b>　Vary 把指定请求头的值并入缓存键（如 Vary: Accept-Language 让中英文各存一份）。本质差别：ResponseCaching 严格遵循 HTTP 语义（客户端/代理都参与，受屏蔽条件约束）；Output Caching 是纯服务端缓存，语义宽松、支持 Tag 失效与缓存驱逐策略。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="q-title">✍️ 自测：响应带 Set-Cookie 头，ResponseCachingMiddleware 会缓存它吗？</div>
+    <label class="q-opt">A. 会，只要 max-age 设置了</label>
+    <label class="q-opt">B. 会，存到分布式缓存</label>
+    <label class="q-opt">C. 不会——带 Set-Cookie 的响应触发缓存屏蔽，中间件直接放行</label>
+    <div class="q-exp">答案 C。Set-Cookie 意味着“这个响应与特定用户绑定”，共享或复用会串号；Authorization 头同理。这是“缓存屏蔽”规则——也是 ResponseCaching 在实践中少用的主要原因（大部分 API 带认证）。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>HTTP 天生无状态，但业务需要“记住”用户。第 23 章：会话（Session）的存储与中间件实现。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

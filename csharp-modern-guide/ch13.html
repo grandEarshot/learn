@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模式匹配全解</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch13">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第四部分 · 语法革命</div>
+    <h1>模式匹配全解</h1>
+    <div class="meta">对应原书第 19 章（C# 7 模式匹配）· 补齐 C# 8–11 的全部后续形态</div>
+  </div>
+
+  <p>模式匹配是 C# 7 起连续四个大版本持续加码的特性——原书只讲了上半场（C# 7 的 is/switch 模式），下半场（switch 表达式、属性模式、关系模式、列表模式）才是今天的日常主力。本章一次讲完整个家族。</p>
+
+  <h2 id="history">从"检查-转换"到"匹配-解构"</h2>
+  <div class="compare">
+    <div>
+      <div class="compare-label bad">旧世界：is + as + 强转三件套</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>object item = GetItem();
+if (item is string)                 // 第一次类型判断
+{
+    string s = (string)item;        // 第二次强转
+    Use(s);
+}
+else if (item is int)
+{
+    int i = (int)item;
+    Use(i);
+}
+// 装箱开销、重复判断、漏转型就运行时炸</code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="compare-label good">C# 7 起的类型模式</div>
+      <div class="codeblock">
+        <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>object item = GetItem();
+if (item is string s)      // 判断+绑定一步完成
+    Use(s);
+else if (item is int i)
+    Use(i);
+
+// switch 模式（C# 7）：
+switch (item)
+{
+    case string s: Use(s); break;
+    case int i when i &gt; 0: Use(i); break;    // when 过滤
+    case null: throw new ArgumentException();
+    default: throw new NotSupportedException();
+}</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <h2 id="switch-expr">switch 表达式：把整个分支收敛成一个值 <span class="vbadge">C# 8</span></h2>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp</span></div>
+<pre><code>// 语法：expression => result，_ 是通配（弃元）
+public static string Describe(User u) =&gt; u switch
+{
+    { IsAdmin: true }                       =&gt; "管理员",
+    { Score: &gt;= 90 }                        =&gt; "优秀",
+    { Score: &gt;= 60, Active: true }          =&gt; "合格（活跃）",
+    { Score: &gt;= 60 }                        =&gt; "合格",
+    _                                       =&gt; "待观察"
+};
+
+// 位置模式：对 tuple / 解构的类型直接按形状匹配
+public static decimal Price(Item i) =&gt; i switch
+{
+    Book(_, var pages) when pages &gt; 500 =&gt; 49m,
+    Book(_, _)                           =&gt; 29m,
+    Video { DurationMinutes: &lt; 30 }      =&gt; 9.9m,
+    _                                    =&gt; 0m
+};
+
+// 元组模式：天生的"多条件决策表"
+(state, action) switch
+{
+    (State.Closed, Command.Open)   =&gt; State.Open,
+    (State.Open, Command.Close)    =&gt; State.Closed,
+    (State.Open, Command.Process)  =&gt; State.Processing,
+    _ =&gt; state
+};</code></pre>
+  </div>
+
+  <h2 id="family">模式家族全谱（按版本）</h2>
+  <table>
+    <tr><th>模式</th><th>版本</th><th>形态与用途</th></tr>
+    <tr><td>常量模式</td><td>C# 7</td><td><code>is 42</code>、<code>is null</code>、<code>is DayOfWeek.Monday</code></td></tr>
+    <tr><td>类型模式 + 绑定</td><td>C# 7</td><td><code>is string s</code>，判断同时给出强类型变量</td></tr>
+    <tr><td>var 模式</td><td>C# 7</td><td><code>is var copy</code>：永远匹配，绑定副本，用于临时暂存</td></tr>
+    <tr><td>递归模式（属性/位置）</td><td>C# 8</td><td><code>{ X: 1, Y: 2 }</code>、解构形状 <code>(1, 2)</code></td></tr>
+    <tr><td>关系模式</td><td>C# 9</td><td><code>&gt;= 90</code>、<code>&lt; 0</code>，与逻辑模式组合</td></tr>
+    <tr><td>逻辑模式</td><td>C# 9</td><td><code>not null</code>、<code>and</code> / <code>or</code>：<code>is &gt; 0 and &lt;= 100</code></td></tr>
+    <tr><td>括号分组</td><td>C# 9</td><td><code>is (int or double) and not 0</code></td></tr>
+    <tr><td>列表模式</td><td>C# 11</td><td><code>is [1, 2, ..]</code>、<code>is [var head, .. var tail]</code>——集合也能按形状匹配</td></tr>
+    <tr><td>切片模式</td><td>C# 11</td><td><code>..</code> 匹配剩余部分，可嵌套子模式</td></tr>
+    <tr><td>扩展属性模式</td><td>C# 10</td><td><code>{ Inner.Value: &gt; 10 }</code> 嵌套成员直接深入</td></tr>
+  </table>
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 关系/逻辑/列表模式组合拳（C# 11）</span></div>
+<pre><code>if (code is &gt;= 200 and &lt; 300) return "成功";
+if (code is not (200 or 404)) Log(code);
+
+public static string Classify(int[] data) =&gt; data switch
+{
+    []                    =&gt; "空",
+    [var only]            =&gt; $"单元素 {only}",
+    [var first, .., var last] =&gt; $"首 {first} 尾 {last}",   // 首尾模式
+    { Length: &gt; 100 }     =&gt; "大批量"
+};
+
+// not null 判空 + 绑定是现代判空的默认写法：
+if (input is not null &amp;&amp; input.Length &gt; 0) …</code></pre>
+  </div>
+
+  <h2 id="when">什么时候用模式匹配，什么时候不用</h2>
+  <div class="callout tradeoff">
+    <div class="co-title">⚖️ 决策表</div>
+    <p><b>该用</b>：类型判别 + 分派（替代大量 if-is）、领域状态机（状态×动作的元组模式是"决策表"的最佳表达）、多条件分类（switch 表达式强于嵌套 if）、判空（<code>is null</code>/<code>is not null</code>）。<b>慎用</b>：超过 10 个分支还混着复杂业务计算——抽策略对象/字典分派更清晰；对"同类型不同值"的复杂区间逻辑，链条太长时先考虑数据结构化（查表）；性能极端敏感的整数 switch，经典 switch 语句仍是跳转表最优。<b>观念转变</b>：模式匹配让 C# 学会了函数式语言的"代数数据类型"思维——先建模成封闭的形状集合（record 层级），再用穷尽式 switch 处理，编译器会检查你漏了哪个形状（未覆盖时 _ 之外的漏项会编译报错——对枚举/bool 组合尤其好用）。</p>
+  </div>
+
+  <div class="codeblock">
+    <div class="cb-head"><span class="cb-lang">csharp · 教科书级组合：record 层级 + 穷尽 switch</span></div>
+<pre><code>public abstract record Payment;
+public record CardPayment(string Last4) : Payment;
+public record WalletPayment(string Provider) : Payment;
+public record BankTransfer(string Account) : Payment;
+
+public static string Fee(Payment p) =&gt; p switch
+{
+    CardPayment    =&gt; "2.5%",
+    WalletPayment w=&gt; $"1.0%（{w.Provider}）",
+    BankTransfer   =&gt; "0.5%",
+    // 新增第三种支付方式时，若去掉 _ 行，编译器会强制补分支
+};</code></pre>
+  </div>
+
+  <div class="callout modern">
+    <div class="co-title">✅ 现代写法速记</div>
+    <p>① 判空写 <code>is null</code>/<code>is not null</code>；② 类型判断写 <code>is T x</code>，消灭先 is 后强转；③ 多分支选择优先 switch 表达式，分支体保持"返回值"而非"语句"；④ 决策表用元组模式 + 通配 _ 兜底；⑤ 领域建模用抽象 record 层级 + 模式分派，利用编译器穷尽性检查；⑥ 列表首尾/空检查用列表模式，替代 Count==0 && arr[0]==x 的手工组合。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

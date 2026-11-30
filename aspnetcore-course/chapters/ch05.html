@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 5 章 配置选项（上） · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch05" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#5b54b8"></span>第 2 篇 · 基础框架</span>
+    <h1><span class="chnum" style="background:#5b54b8">05</span>配置选项（上）</h1>
+    <p class="lede">“配置”在 ASP.NET Core 里被抽象成一套与文件格式无关的模型：JSON、环境变量、命令行、内存字典……都是平等的配置源。本章拆解配置模型的五要素、数据结构的转换、强类型绑定、热更新同步机制，以及框架预定义的六种配置源。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P128–176</span><span class="chip">#IConfiguration</span><span class="chip">#配置绑定</span><span class="chip">#热更新</span></div>
+  </div>
+
+  <h2 id="s51"><span class="sec-no">5.1</span>读取配置信息</h2>
+  <h3>5.1.1 编程模型三要素</h3>
+  <p>使用配置只需要记住三个要素：<b>配置源</b>（从哪读）、<b>配置对象</b>（IConfiguration，怎么读）、<b>配置绑定</b>（转成强类型）。</p>
+  <h3>5.1.2–5.1.3 以“键-值”对与结构化形式读取</h3>
+  <pre><code class="lang-json">// appsettings.json
+{
+  "Format": { "DateTimeFormat": "yyyy/MM/dd", "CurrencyDecimal": 2 },
+  "Display": { "FontSize": 18 }
+}</code></pre>
+  <pre><code class="lang-cs">var config = new ConfigurationBuilder()
+    .SetBasePath(Directory.GetCurrentDirectory())
+    .AddJsonFile("appsettings.json")
+    .Build();
+
+config["Format:DateTimeFormat"]               // 键值形式（冒号分层）
+config.GetSection("Format")["CurrencyDecimal"] // 结构化：先取节，再取键
+config.GetSection("Format").GetChildren()      // 枚举子节</code></pre>
+  <h3>5.1.4 将结构化配置直接绑定为对象</h3>
+  <pre><code class="lang-cs">public class FormatOptions
+{
+    public string DateTimeFormat { get; set; } = string.Empty;
+    public int CurrencyDecimal { get; set; }
+}
+var format = config.GetSection("Format").Get&lt;FormatOptions&gt;();  // 绑定！</code></pre>
+  <h3>5.1.5–5.1.6 配置文件与环境</h3>
+  <pre><code class="lang-cs">.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true)
+.AddJsonFile($"appsettings.{env.EnvironmentName}.json", optional: true, reloadOnChange: true)</code></pre>
+  <ul class="face">
+    <li><b>optional</b>：文件不存在是否抛异常；<b>reloadOnChange</b>：文件变化是否自动重载（内部用了 IChangeToken，见第 4 章）。</li>
+    <li>环境配置文件（如 appsettings.Production.json）<b>后注册者覆盖先注册者</b>——这是配置系统的合并语义。</li>
+  </ul>
+  <h3>5.1.7 配置内容的同步</h3>
+  <div class="callout key"><span class="cap">热更新真相</span>reloadOnChange 下，IConfiguration 的<b>根对象不会换新</b>，变化的是底层数据字典：新值写入 Dictionary 后触发 ConfigurationReloadToken。因此“持有 IConfiguration 的引用”总能读到新值；而“绑定为 Options 的旧对象”不会自动更新——这正是第 6 章 Options 模式要解决的问题。</div>
+
+  <h2 id="s52"><span class="sec-no">5.2</span>配置模型：五要素</h2>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "配置模型五要素与数据流",
+      "svg": "<svg viewBox='0 0 900 340' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='src'><rect class='node-box' x='30' y='40' width='200' height='70' rx='12'/><text class='node-label' x='130' y='70' text-anchor='middle'>IConfigurationSource</text><text class='node-sub' x='130' y='90' text-anchor='middle'>描述配置源（文件/环境变量…）</text></g><g data-id='pvd'><rect class='node-box' x='330' y='40' width='220' height='70' rx='12'/><text class='node-label' x='440' y='70' text-anchor='middle'>IConfigurationProvider</text><text class='node-sub' x='440' y='90' text-anchor='middle'>装载+提供键值数据（Dictionary）</text></g><g data-id='bld'><rect class='node-box' x='650' y='40' width='210' height='70' rx='12'/><text class='node-label' x='755' y='70' text-anchor='middle'>IConfigurationBuilder</text><text class='node-sub' x='755' y='90' text-anchor='middle'>收集 Source → Build() 生成</text></g><g data-id='root'><rect class='node-box node-accent' x='330' y='170' width='220' height='70' rx='12' fill='#fff6f2'/><text class='node-label' x='440' y='200' text-anchor='middle'>IConfigurationRoot</text><text class='node-sub' x='440' y='220' text-anchor='middle'>聚合所有 Provider</text></g><g data-id='sec'><rect class='node-box' x='650' y='170' width='210' height='70' rx='12'/><text class='node-label' x='755' y='200' text-anchor='middle'>IConfigurationSection</text><text class='node-sub' x='755' y='220' text-anchor='middle'>子树视图（Format:...）</text></g><g data-id='bind'><rect class='node-box' x='30' y='170' width='200' height='70' rx='12'/><text class='node-label' x='130' y='200' text-anchor='middle'>强类型绑定</text><text class='node-sub' x='130' y='220' text-anchor='middle'>Get&lt;T&gt;() / Bind(obj)</text></g><g data-id='tok'><rect class='node-box' x='330' y='280' width='220' height='50' rx='12'/><text class='node-label' x='440' y='310' text-anchor='middle'>ReloadToken（热更新）</text></g><path data-id='f1' class='flow' d='M230,75 H330' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M550,75 H650' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M755,110 V170' marker-end='url(#ar-g)'/><path data-id='f4' class='flow' d='M650,205 H550' marker-end='url(#ar-g)'/><path data-id='f5' class='flow' d='M330,205 H230' marker-end='url(#ar-g)'/><path data-id='f6' class='flow' d='M440,240 V280' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 配置源 Source", "d": "IConfigurationSource 是“配置从哪来”的抽象——它是一个工厂，Build 时创建对应的 Provider。", "lit": ["src"], "hot": [] },
+        { "t": "② 提供者 Provider", "d": "IConfigurationProvider 负责真正装载：把 JSON/XML/环境变量统统转换成统一的 Dictionary&lt;string,string&gt;（键用冒号分层）。", "lit": ["src", "pvd"], "hot": ["f1"] },
+        { "t": "③ 构建器 Builder", "d": "ConfigurationBuilder 持有一组 Source，<code>Build()</code> 时逐个创建 Provider 并聚合成 ConfigurationRoot。", "lit": ["pvd", "bld"], "hot": ["f2"] },
+        { "t": "④ 根配置 Root", "d": "IConfigurationRoot 是整棵配置树：读取键值时<b>按 Provider 注册顺序倒序查找</b>，命中即返回——这就是“后注册覆盖先注册”。", "lit": ["bld", "root"], "hot": ["f3", "f4"] },
+        { "t": "⑤ 子树 Section", "d": "IConfigurationSection 是树上的“视图”：<code>config.GetSection(\"Format\")</code> 之后仍可继续索引、绑定，行为与根一致。", "lit": ["root", "sec"], "hot": ["f4"] },
+        { "t": "⑥ 绑定", "d": "扩展方法 <code>Get&lt;T&gt;()/Bind()</code> 把扁平字典重新“组装”成复合对象图（见 5.3）。", "lit": ["root", "bind"], "hot": ["f5"] },
+        { "t": "⑦ 热更新", "d": "Provider 检测到源变化（文件监控）时：重载数据字典 → 触发 ReloadToken → Root 通知所有订阅者，根数据就地更新。", "lit": ["root", "tok"], "hot": ["f6"] }
+      ]
+    }
+    </script>
+  </div>
+
+  <h3>5.2.2–5.2.6 核心接口速览</h3>
+  <pre><code class="lang-cs">public interface IConfiguration
+{
+    string? this[string key] { get; set; }        // 键值读写
+    IEnumerable&lt;IConfigurationSection&gt; GetChildren();
+    IChangeToken GetReloadToken();                // 热更新令牌
+    IConfigurationSection GetSection(string key);
+}
+public interface IConfigurationProvider
+{
+    bool TryGet(string key, out string? value);
+    void Set(string key, string? value);
+    IChangeToken GetReloadToken();
+    void Load();
+}
+public interface IConfigurationSource { IConfigurationProvider Build(IConfigurationBuilder builder); }</code></pre>
+  <p>.NET 6 新增的 <code>ConfigurationManager</code>（<code>new ConfigurationManager()</code>）把 Builder 与 Configuration 合二为一：既是配置对象又能 <code>AddSource</code>，适合容器内动态追加配置源的场景。</p>
+
+  <h2 id="s53"><span class="sec-no">5.3</span>配置绑定</h2>
+  <h3>5.3.1–5.3.2 绑定值与复合对象</h3>
+  <pre><code class="lang-cs">config.GetValue&lt;int&gt;("Display:FontSize", 18);   // 单值绑定（支持类型转换）
+config.Bind(displayOptions);                     // 属性名与键匹配，递归绑定</code></pre>
+  <h3>5.3.3 绑定集合</h3>
+  <pre><code class="lang-json">{ "Regions": [
+    { "Name": "East", "Code": "01" },
+    { "Name": "West", "Code": "02" }
+]}</code></pre>
+  <pre><code class="lang-cs">var regions = config.GetSection("Regions").Get&lt;List&lt;Region&gt;&gt;();
+// 等价的“扁平键”形式（环境变量友好）：
+//   Regions:0:Name=East   Regions:0:Code=01
+//   Regions:1:Name=West   Regions:1:Code=02</code></pre>
+  <h3>5.3.4 绑定字典</h3>
+  <pre><code class="lang-cs">// 键即字典键：Provinces:Henan=豫   Provinces:Hubei=鄂
+var dict = config.GetSection("Provinces").Get&lt;Dictionary&lt;string, string&gt;&gt;();</code></pre>
+
+  <h2 id="s54"><span class="sec-no">5.4</span>配置的同步（热更新内幕）</h2>
+  <ul class="face">
+    <li><b>数据流</b>：文件系统监控（FileSystemWatcher + IChangeToken）→ Provider.Load() 重读数据 → 新字典替换旧字典 → 触发 ReloadToken。</li>
+    <li><b>ConfigurationReloadToken</b>：一次性令牌，触发后 HasChanged=true，订阅者需要拿新令牌续订（ChangeToken.OnChange 封装了这个循环）。</li>
+    <li><b>ConfigurationRoot</b>：聚合 Provider 列表，自身管理 ReloadToken 的注册与触发。</li>
+    <li><b>ConfigurationSection</b>：持有 Parent 引用与 Path，热更新后天然读到新数据——因为数据在 Provider 里。</li>
+  </ul>
+
+  <h2 id="s55"><span class="sec-no">5.5</span>多样性的配置源</h2>
+  <table style="width:100%">
+    <tr><th>配置源</th><th>说明</th><th>键值示例</th></tr>
+    <tr><td><code>MemoryConfigurationSource</code></td><td>内存字典，多用于测试与“程序内默认值”</td><td>—</td></tr>
+    <tr><td><code>EnvironmentVariablesConfigurationSource</code></td><td>环境变量，前缀过滤（如 ASPNETCORE_）</td><td><code>ASPNETCORE_URLS</code> → <code>urls</code></td></tr>
+    <tr><td><code>CommandLineConfigurationSource</code></td><td>命令行：--key value、/key=value、key=value 三种格式 + 映射表</td><td><code>dotnet run --urls "http://+:80"</code></td></tr>
+    <tr><td><code>FileConfigurationSource</code></td><td>文件源基类：Json / Xml / Ini 均是其子类，负责路径解析、重载监控、optional 语义</td><td>appsettings.json</td></tr>
+    <tr><td><code>StreamConfigurationSource</code></td><td>流式源：从任意 Stream 读取（网络流、数据库 BLOB）</td><td>—</td></tr>
+    <tr><td><code>ChainedConfigurationSource</code></td><td>链式源：把另一个 IConfiguration 作为本配置树的一环（典型：宿主配置 → 应用配置）</td><td>—</td></tr>
+  </table>
+  <div class="callout tip"><span class="cap">环境变量转换规则</span>双下划线 <code>__</code> 是分隔符 <code>:</code> 的替代品（很多平台不允许冒号出现在环境变量名中）：<code>Format__DateTimeFormat</code> → <code>Format:DateTimeFormat</code>。</div>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>配置模型的五要素是什么？描述一次 Build 的数据流。</div><div class="qa-a"><b>参考答案</b>　Source（描述配置源）→ Provider（装载并持有统一字典）→ Builder（收集 Source、Build 时创建 Provider）→ ConfigurationRoot（聚合 Provider 的配置树）→ 绑定（Get&lt;T&gt;/Bind 把扁平键值组装成对象图）。读取时 Root 按注册顺序逆序查找 Provider，命中即返回。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>为什么“后注册的配置源”会覆盖“先注册的”？</div><div class="qa-a"><b>参考答案</b>　ConfigurationRoot 读取键值时按 Provider 的<b>逆序</b>遍历，后面的 Provider 先被问——这是有意设计：默认宿主把命令行源放在最后注册，就是让它拥有最高优先级。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>reloadOnChange=true 时，IConfiguration 树对象会被替换吗？为什么绑定为 Options 的旧对象读不到新值？</div><div class="qa-a"><b>参考答案</b>　不会替换。热更新只重载 Provider 内部的数据字典并触发 ReloadToken，根对象引用不变——所以持有 IConfiguration 的代码总能读到新值。而“绑定”是启动时的一次性拷贝：Options 若想感知变化，必须用 IOptionsMonitor/IOptionsSnapshot（第 6 章）。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="C">
+    <div class="q-title">✍️ 自测：同时注册了 appsettings.json（Font=12）与命令行 --Font=14，config["Font"] 的值是？</div>
+    <label class="q-opt">A. 12（文件优先）</label>
+    <label class="q-opt">B. 取决于文件修改时间</label>
+    <label class="q-opt">C. 14（后注册的源覆盖先注册的）</label>
+    <div class="q-exp">答案 C。Root 按 Provider 的逆序查找键值，因此“注册顺序靠后”的源优先级更高。默认宿主把命令行源放在最后注册，就是为了让它拥有最高优先级。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>配置树解决了“读”，但 Options 模式要解决“用”：绑定时机、具名选项、热更新感知与有效性验证。第 6 章见。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

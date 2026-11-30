@@ -1,0 +1,2688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Godot 4 完全入门 —— 写给没有游戏开发经验的你</title>
+<style>
+/* ============ 设计令牌 ============ */
+:root{
+  --bg:#171a21; --bg2:#1d212b; --panel:#222835; --panel2:#2a3142;
+  --text:#c9d1dc; --strong:#eef2f7; --muted:#8b94a3;
+  --accent:#478cbf; --accent2:#66b1ff; --link:#6cb2f5;
+  --ok:#5fbf77; --warn:#e0a34e; --bad:#e05656;
+  --code-bg:#12151b; --border:#333b4a; --border2:#414c60;
+  --n-base:#a2aab6; --n-2d:#699ce8; --n-3d:#57b3a0; --n-ctrl:#e35db4;
+  --n-phys:#ff9457; --n-audio:#59c8d8; --n-anim:#c9a2ff;
+  --radius:10px;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:"Segoe UI","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  font-size:16px; line-height:1.75;
+}
+/* ============ 阅读进度条 ============ */
+#progressBar{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));z-index:99;transition:width .1s linear}
+/* ============ 侧边栏 ============ */
+#sidebar{
+  position:fixed;top:0;left:0;bottom:0;width:270px;overflow-y:auto;
+  background:var(--bg2);border-right:1px solid var(--border);padding:18px 14px 40px;z-index:50;
+  transition:transform .25s ease;
+}
+#sidebar .logo{display:flex;align-items:center;gap:10px;padding:6px 8px 16px;border-bottom:1px solid var(--border);margin-bottom:14px}
+#sidebar .logo svg{flex:none}
+#sidebar .logo b{color:var(--strong);font-size:15px;display:block;line-height:1.3}
+#sidebar .logo span{font-size:12px;color:var(--muted)}
+#navList a{
+  display:flex;align-items:baseline;gap:8px;color:var(--muted);text-decoration:none;
+  padding:6px 10px;border-radius:8px;font-size:13.5px;margin:1px 0;transition:all .15s;
+}
+#navList a:hover{background:var(--panel2);color:var(--text)}
+#navList a.active{background:var(--panel2);color:var(--accent2);font-weight:600}
+#navList a .nav-num{
+  flex:none;font-family:var(--mono);font-size:11px;color:var(--accent);
+  background:rgba(71,140,191,.15);border-radius:5px;padding:1px 6px;min-width:30px;text-align:center;
+}
+#navList a.active .nav-num{background:rgba(102,177,255,.22);color:var(--accent2)}
+#menuBtn{
+  display:none;position:fixed;top:12px;left:12px;z-index:60;background:var(--panel);
+  border:1px solid var(--border2);color:var(--text);border-radius:8px;padding:7px 12px;font-size:14px;cursor:pointer;
+}
+#menuBtn::before{content:"☰ 目录"}
+#toTop{
+  position:fixed;right:20px;bottom:24px;z-index:60;background:var(--panel);color:var(--text);
+  border:1px solid var(--border2);border-radius:50%;width:42px;height:42px;font-size:18px;cursor:pointer;
+  opacity:0;pointer-events:none;transition:opacity .3s;
+}
+#toTop.show{opacity:1;pointer-events:auto}
+/* ============ 主内容区 ============ */
+#main{margin-left:270px;padding:0 28px 120px}
+@media(max-width:960px){
+  #main{margin-left:0;padding:64px 18px 100px}
+  #menuBtn{display:block}
+  #sidebar{transform:translateX(-100%)}
+  #sidebar.open{transform:translateX(0);box-shadow:0 0 40px rgba(0,0,0,.6)}
+}
+.page{max-width:920px;margin:0 auto}
+/* ============ Hero ============ */
+.hero{
+  padding:64px 34px 46px;border:1px solid var(--border);border-radius:16px;margin:40px 0 48px;
+  background:linear-gradient(135deg,#1d2430 0%,#202a3c 55%,#1c2b3d 100%);position:relative;overflow:hidden;
+}
+.hero::after{
+  content:"";position:absolute;right:-60px;top:-60px;width:280px;height:280px;border-radius:50%;
+  background:radial-gradient(circle,rgba(71,140,191,.25),transparent 70%);
+}
+.hero .badge-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;position:relative;z-index:1}
+.hero h1{font-size:34px;line-height:1.3;margin:0 0 14px;color:var(--strong);position:relative;z-index:1}
+.hero .sub{color:var(--muted);font-size:16.5px;max-width:640px;position:relative;z-index:1}
+.hero .meta{display:flex;flex-wrap:wrap;gap:22px;margin-top:26px;position:relative;z-index:1;font-size:13.5px;color:var(--muted)}
+.hero .meta b{color:var(--text);font-weight:600}
+/* ============ 标题 ============ */
+h2.ch{
+  font-size:27px;color:var(--strong);margin:72px 0 6px;padding-top:10px;line-height:1.4;
+  scroll-margin-top:24px;border-top:1px dashed var(--border2);
+}
+h2.ch .ch-num{
+  display:inline-block;font-family:var(--mono);font-size:13px;color:var(--accent2);
+  background:rgba(102,177,255,.13);border:1px solid rgba(102,177,255,.3);
+  padding:2px 10px;border-radius:20px;vertical-align:3px;margin-right:12px;
+}
+h3{font-size:20.5px;color:var(--strong);margin:40px 0 10px;scroll-margin-top:24px}
+h3::before{content:"§ ";color:var(--accent);font-weight:600}
+h4{font-size:17px;color:var(--text);margin:28px 0 8px}
+p{margin:10px 0}
+.lead{color:var(--muted);font-size:15.5px;margin:0 0 30px}
+strong,b{color:var(--strong);font-weight:600}
+a{color:var(--link)}
+code{
+  font-family:var(--mono);font-size:.88em;background:var(--code-bg);color:#d7b6f0;
+  padding:2px 6px;border-radius:6px;border:1px solid #262c38;
+}
+kbd{
+  font-family:var(--mono);font-size:.82em;background:var(--panel2);border:1px solid var(--border2);
+  border-bottom-width:2.5px;border-radius:6px;padding:1px 7px;color:var(--strong);white-space:nowrap;
+}
+ul,ol{padding-left:26px}
+li{margin:5px 0}
+hr{border:none;border-top:1px dashed var(--border2);margin:34px 0}
+/* ============ 提示盒 ============ */
+.note{
+  border:1px solid var(--border2);border-left:4px solid var(--accent);background:var(--panel);
+  border-radius:var(--radius);padding:13px 16px;margin:18px 0;font-size:14.8px;
+}
+.note::before{content:attr(data-t) "　";font-weight:700;color:var(--accent2);font-size:13.5px;letter-spacing:1px}
+.note.tip{border-left-color:var(--ok)}   .note.tip::before{content:"💡 提示　";color:var(--ok)}
+.note.warn{border-left-color:var(--warn)} .note.warn::before{content:"⚠️ 常见坑　";color:var(--warn)}
+.note.web{border-left-color:var(--n-ctrl)} .note.web::before{content:"🌐 写给 Web 开发者　";color:var(--n-ctrl)}
+.note.term{border-left-color:var(--n-anim)} .note.term::before{content:"📖 术语　";color:var(--n-anim)}
+.note p{margin:6px 0}
+/* ============ 练习 / 自测 ============ */
+.exercise{border:1px dashed var(--accent);border-radius:var(--radius);padding:13px 16px;margin:18px 0;font-size:14.8px;background:rgba(71,140,191,.06)}
+.exercise::before{content:"✏️ 动手练习";display:block;font-weight:700;color:var(--accent2);margin-bottom:6px;font-size:14px}
+details.quiz{border:1px solid var(--border2);border-radius:var(--radius);background:var(--panel);margin:16px 0;overflow:hidden}
+details.quiz summary{
+  cursor:pointer;padding:11px 16px;font-weight:600;color:var(--text);list-style:none;user-select:none;font-size:14.8px;
+}
+details.quiz summary::before{content:"🧠 自测 · ";color:var(--warn);font-size:13px}
+details.quiz summary::after{content:" ▸";color:var(--muted);transition:transform .2s;display:inline-block}
+details.quiz[open] summary::after{transform:rotate(90deg)}
+details.quiz summary::-webkit-details-marker{display:none}
+details.quiz .ans{padding:4px 16px 14px;border-top:1px dashed var(--border2);color:var(--muted);font-size:14.5px}
+details.quiz .ans b{color:var(--ok)}
+/* ============ 代码块 ============ */
+.codeblock{position:relative;margin:18px 0;background:var(--code-bg);border:1px solid #262c38;border-radius:var(--radius);overflow:hidden}
+.codeblock::before{
+  content:attr(data-lang);position:absolute;top:0;left:0;right:0;height:30px;line-height:30px;
+  padding:0 60px 0 14px;font-family:var(--mono);font-size:11.5px;color:var(--muted);
+  background:rgba(255,255,255,.03);border-bottom:1px solid #222834;
+}
+.codeblock pre{margin:0;padding:40px 16px 14px;overflow-x:auto}
+.codeblock code{all:unset;font-family:var(--mono);font-size:13.5px;line-height:1.65;color:#cfe0f0;display:block;white-space:pre}
+.copy-btn{
+  position:absolute;top:4px;right:6px;z-index:2;background:var(--panel2);border:1px solid var(--border2);
+  color:var(--muted);font-size:11.5px;border-radius:6px;padding:3px 9px;cursor:pointer;font-family:inherit;
+}
+.copy-btn:hover{color:var(--text)}
+/* GDScript 语法高亮 */
+.tok-kw{color:#ff7b95}          /* 关键字 */
+.tok-anno{color:#e5c07b}        /* @注解 */
+.tok-str{color:#98d982}         /* 字符串 */
+.tok-com{color:#6b7688;font-style:italic}  /* 注释 */
+.tok-num{color:#d19a66}         /* 数字 */
+.tok-cls{color:#61c0ea}         /* 类名 */
+.tok-fn{color:#61afef}          /* 函数调用 */
+/* ============ 目录树（CSS 绘制） ============ */
+.tree{font-family:var(--mono);font-size:13.5px;background:var(--code-bg);border:1px solid #262c38;border-radius:var(--radius);padding:14px 18px;margin:18px 0;overflow-x:auto;line-height:1.9}
+.tree ul{list-style:none;margin:0;padding-left:20px;border-left:1px solid var(--border2)}
+.tree li{position:relative;padding-left:14px;margin:0}
+.tree li::before{content:"";position:absolute;left:-0px;top:14px;width:14px;height:1px;background:var(--border2)}
+.tree li::after{content:"";position:absolute;left:-1px;top:0;bottom:0;width:0;border-left:1px solid transparent}
+.tree>ul{border-left:none;padding-left:2px}
+.tree .nd{color:var(--strong)}
+.tree .nd-dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px;vertical-align:1px;background:var(--n-base)}
+.tree .nd-dot.c2d{background:var(--n-2d)} .tree .nd-dot.c3d{background:var(--n-3d)}
+.tree .nd-dot.cctrl{background:var(--n-ctrl)} .tree .nd-dot.cphys{background:var(--n-phys)}
+.tree .nd-dot.caudio{background:var(--n-audio)} .tree .nd-dot.canim{background:var(--n-anim)}
+.tree .nd-type{color:var(--muted);font-size:12px;margin-left:6px}
+.tree .file{color:#d7b6f0}
+.tree .dir{color:var(--accent2);font-weight:600}
+.tree .cm{color:#6b7688;font-style:italic}
+/* ============ 图 / 表 ============ */
+figure{margin:22px 0;padding:0}
+figcaption{font-size:13px;color:var(--muted);text-align:center;margin-top:8px}
+figcaption b{color:var(--text)}
+table.tbl{border-collapse:collapse;width:100%;margin:18px 0;font-size:14.3px}
+.tbl th{background:var(--panel2);color:var(--strong);text-align:left;padding:9px 12px;border:1px solid var(--border2);font-size:13.5px}
+.tbl td{padding:8px 12px;border:1px solid var(--border);vertical-align:top}
+.tbl tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+.tbl code{font-size:.85em}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){.cols2{grid-template-columns:1fr}}
+/* ============ 交互演示卡片 ============ */
+.demo{border:1px solid var(--border2);border-radius:12px;margin:26px 0;overflow:hidden;background:var(--bg2)}
+.demo-head{
+  display:flex;align-items:center;gap:10px;padding:10px 16px;background:linear-gradient(90deg,rgba(102,177,255,.12),transparent);
+  border-bottom:1px solid var(--border2);font-size:13.5px;
+}
+.demo-head .pulse{width:9px;height:9px;border-radius:50%;background:var(--accent2);box-shadow:0 0 0 0 rgba(102,177,255,.5);animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(102,177,255,.45)}70%{box-shadow:0 0 0 8px rgba(102,177,255,0)}100%{box-shadow:0 0 0 0 rgba(102,177,255,0)}}
+.demo-head b{color:var(--accent2)}
+.demo-head span{color:var(--muted)}
+.demo-body{padding:18px}
+.demo-body canvas{display:block;border-radius:8px;background:#10131a;border:1px solid #262c38}
+.btn{
+  background:var(--panel2);color:var(--text);border:1px solid var(--border2);border-radius:8px;
+  padding:7px 16px;font-size:14px;cursor:pointer;font-family:inherit;transition:all .15s;
+}
+.btn:hover{border-color:var(--accent);color:var(--accent2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--accent2);color:#0e141d}
+.chip{display:inline-block;font-family:var(--mono);font-size:12px;padding:2px 10px;border-radius:14px;border:1px solid var(--border2);color:var(--text);margin:2px 3px;background:var(--panel)}
+.chip.on{background:rgba(102,177,255,.18);border-color:var(--accent);color:var(--accent2)}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.legend .lg{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.legend .dot{width:10px;height:10px;border-radius:3px}
+.tag{display:inline-block;font-size:11px;font-family:var(--mono);color:var(--ok);border:1px solid rgba(95,191,119,.4);border-radius:4px;padding:0 5px;vertical-align:2px;margin-left:6px}
+.tag.warn{color:var(--warn);border-color:rgba(224,163,78,.4)}
+/* ============ 流程管道图 ============ */
+.flow{display:flex;align-items:stretch;gap:0;margin:20px 0;flex-wrap:wrap}
+.flow .stage{
+  flex:1;min-width:130px;border:1px solid var(--border2);border-radius:10px;padding:12px 14px;
+  background:var(--panel);text-align:center;position:relative;overflow:hidden;
+}
+.flow .stage b{display:block;color:var(--strong);font-size:14.5px}
+.flow .stage span{font-size:12px;color:var(--muted)}
+.flow .arrow{align-self:center;color:var(--accent2);font-size:20px;padding:0 8px;flex:none}
+.flow .stage .runner{position:absolute;left:0;top:0;height:100%;width:30%;background:linear-gradient(90deg,transparent,rgba(102,177,255,.14),transparent);animation:runflow 3.2s linear infinite}
+@keyframes runflow{from{transform:translateX(-120%)}to{transform:translateX(460%)}}
+/* ============ 标签页 ============ */
+.tabs{margin:18px 0}
+.tab-btns{display:flex;gap:6px;flex-wrap:wrap}
+.tab-btns button{
+  background:var(--panel);color:var(--muted);border:1px solid var(--border2);border-bottom:none;
+  border-radius:8px 8px 0 0;padding:7px 16px;font-size:13.5px;cursor:pointer;font-family:inherit;
+}
+.tab-btns button.on{color:var(--accent2);background:var(--panel2);font-weight:600}
+.tab-panes{border:1px solid var(--border2);border-radius:0 10px 10px 10px;background:var(--panel2);padding:14px 16px}
+.tab-pane{display:none}
+.tab-pane.on{display:block}
+/* ============ 滚动渐入 ============ */
+.reveal{opacity:0;transform:translateY(10px);transition:opacity .5s ease,transform .5s ease}
+.reveal.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+  .reveal{opacity:1;transform:none}
+}
+/* ============ 词汇表 ============ */
+.glossbar{display:flex;gap:10px;align-items:center;margin:18px 0}
+.glossbar input{
+  flex:1;max-width:340px;background:var(--code-bg);border:1px solid var(--border2);color:var(--text);
+  border-radius:8px;padding:8px 14px;font-size:14px;font-family:inherit;outline:none;
+}
+.glossbar input:focus{border-color:var(--accent)}
+.g-item{border:1px solid var(--border);border-radius:10px;padding:12px 16px;margin:10px 0;background:var(--panel)}
+.g-item dt{font-weight:700;color:var(--strong);font-size:15px}
+.g-item dt .en{color:var(--accent2);font-family:var(--mono);font-size:13px;font-weight:400;margin-left:8px}
+.g-item dd{margin:4px 0 0;color:var(--muted);font-size:14.3px}
+/* ============ 编辑器模拟图 ============ */
+.editor-mock{border:1px solid var(--border2);border-radius:12px;overflow:hidden;background:#1c2029;font-size:12px}
+.editor-mock .em-top{display:flex;gap:6px;padding:7px 12px;background:#191d26;border-bottom:1px solid var(--border);align-items:center}
+.editor-mock .em-top .ws{padding:3px 14px;border-radius:6px;color:var(--muted);background:var(--panel)}
+.editor-mock .em-top .ws.on{background:var(--accent);color:#fff;font-weight:600}
+.editor-mock .em-grid{display:grid;grid-template-columns:230px 1fr 265px;min-height:330px}
+.editor-mock .em-pane{border-right:1px solid var(--border);padding:12px;color:var(--muted)}
+.editor-mock .em-pane:last-child{border-right:none;border-left:1px solid var(--border)}
+.editor-mock .em-pane h5{margin:0 0 8px;color:var(--text);font-size:13px}
+.editor-mock .em-pane h5 .pn{color:var(--accent2)}
+.editor-mock .viewport{background:#141822;position:relative;display:flex;align-items:center;justify-content:center}
+.editor-mock .viewport .vp-hint{position:absolute;top:8px;left:10px;color:var(--muted);font-size:11px}
+.editor-mock .row{height:12px;border-radius:4px;background:var(--panel2);margin:6px 0}
+.editor-mock .row.w60{width:60%}.editor-mock .row.w80{width:80%}.editor-mock .row.w40{width:40%}
+@media(max-width:760px){.editor-mock .em-grid{grid-template-columns:1fr}.editor-mock .em-pane{border-right:none;border-bottom:1px solid var(--border)}.editor-mock .em-pane:last-child{border-left:none}}
+/* ============ 实战步骤 ============ */
+.step{border-left:3px solid var(--accent);padding:2px 0 2px 20px;margin:26px 0}
+.step .step-tag{
+  display:inline-block;background:var(--accent);color:#fff;font-size:12px;font-weight:700;
+  border-radius:6px;padding:2px 10px;margin-bottom:8px;letter-spacing:.5px;
+}
+/* ============ 游戏 ============ */
+.game-wrap{position:relative;margin:10px auto;max-width:720px}
+.game-hud{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:14px;color:var(--muted)}
+.game-hud b{color:var(--accent2);font-family:var(--mono)}
+#gameOver{
+  position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(13,16,22,.86);border-radius:8px;text-align:center;backdrop-filter:blur(2px);
+}
+#gameOver h4{margin:0 0 6px;font-size:22px;color:var(--strong)}
+#gameOver p{color:var(--muted);margin:0 0 14px}
+#gameOver b{color:var(--warn);font-size:26px;font-family:var(--mono)}
+/* ============ 碰撞演示 ============ */
+.layer-form{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:14px 0}
+.layer-form label{font-size:14px;color:var(--muted)}
+.layer-form select{
+  background:var(--panel2);color:var(--text);border:1px solid var(--border2);border-radius:8px;
+  padding:7px 12px;font-size:14px;font-family:inherit;
+}
+#layerVerdict{border:1px solid var(--border2);border-radius:10px;padding:14px 16px;margin-top:12px;background:var(--panel);font-size:14.5px;min-height:60px}
+#layerVerdict .v{font-weight:700}
+#layerVerdict .v.ok{color:var(--ok)} #layerVerdict .v.no{color:var(--bad)} #layerVerdict .v.mid{color:var(--warn)}
+/* ============ 锚点演示 ============ */
+#anchorBox{
+  position:relative;height:300px;border:1px dashed var(--border2);border-radius:10px;
+  background:repeating-linear-gradient(45deg,#1a1e28,#1a1e28 12px,#1d222e 12px,#1d222e 24px);
+  touch-action:none;
+}
+#anchorCtl{
+  position:absolute;width:130px;height:64px;background:linear-gradient(135deg,var(--accent),#3a6f96);
+  border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;
+  box-shadow:0 4px 14px rgba(0,0,0,.4);will-change:left,top;
+}
+#anchorResize{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;color:var(--muted);text-align:center;line-height:22px;user-select:none}
+.anchor-btns{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.anchor-btns .btn{padding:5px 12px;font-size:12.5px}
+.anchor-btns .btn.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+#anchorRead{font-family:var(--mono);font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.9}
+#anchorRead b{color:var(--accent2)}
+/* ============ 容器演示 ============ */
+#ctPreview{border:1px dashed var(--border2);border-radius:10px;padding:10px;min-height:150px;display:flex;gap:8px;margin-top:10px}
+#ctPreview .ct-child{
+  background:linear-gradient(135deg,#3a4a63,#2c394e);border:1px solid var(--border2);border-radius:8px;
+  color:var(--text);font-size:12.5px;padding:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+}
+/* ============ 页脚 ============ */
+footer{margin-top:80px;padding-top:26px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div id="progressBar"></div>
+<button id="menuBtn" aria-label="打开目录"></button>
+<button id="toTop" title="回到顶部">↑</button>
+
+<nav id="sidebar">
+  <div class="logo">
+    <svg width="34" height="34" viewBox="0 0 40 40"><path fill="#478cbf" d="M8.7 3.6 5.2 9.9c-.2.4-.6.6-1 .5l-2.9-.6L3.9 20l-2.3 9.4 3.2-.5c.5-.1 1 .1 1.2.6l3 5.6c.2.4.6.6 1 .6h17.8c.4 0 .8-.2 1-.6l3-5.6c.2-.5.7-.7 1.2-.6l3.2.5L33.9 20l2.6-10.2-2.9.6c-.4.1-.8-.1-1-.5l-3.5-6.3c-.3-.5-.9-.7-1.4-.5l-2.3.8c-.5.2-1-.1-1.2-.5l-.5-1.1c-.2-.5-.7-.8-1.3-.8h-3.2c-.6 0-1.1.3-1.3.8l-.5 1.1c-.2.4-.7.7-1.2.5l-2.3-.8c-.5-.2-1.1 0-1.4.5z"/><circle cx="13" cy="17" r="2.6" fill="#171a21"/><circle cx="27" cy="17" r="2.6" fill="#171a21"/><rect x="13.5" y="24.5" width="13" height="2.6" rx="1.3" fill="#171a21"/></svg>
+    <div><b>Godot 4 完全入门</b><span>写给没有游戏开发经验的你</span></div>
+  </div>
+  <div id="navList"><!-- 由 JS 根据章节标题自动生成 --></div>
+</nav>
+
+<main id="main">
+<article class="page">
+<!-- ================= HERO ================= -->
+<header class="hero">
+  <div class="badge-row">
+    <span class="chip on">基于 Godot 4.x（撰写时最新稳定版 4.7）</span>
+    <span class="chip">零基础友好</span>
+    <span class="chip">GDScript</span>
+    <span class="chip">2D 为主线</span>
+    <span class="chip">含可交互演示 × 10</span>
+  </div>
+  <h1>Godot 4 完全入门<br>——写给没有游戏开发经验的你</h1>
+  <p class="sub">从“什么是节点”讲到一个能玩的小游戏。所有游戏开发的通用概念（节点、场景、信号、坐标系、碰撞、生命周期）都会用图和动画讲清楚，并在每章附上与 Web 开发的对照，方便你把已有经验迁移过来。</p>
+  <div class="meta">
+    <div><b>适合人群</b>：有编程基础、但没有游戏开发经验的开发者</div>
+    <div><b>预计学习</b>：精读 4～6 小时 + 动手 6 小时</div>
+    <div><b>配套项目</b>：第 8 章从零做一个“躲避方块”小游戏（本页可试玩）</div>
+  </div>
+</header>
+
+<!-- ================= 第 0 章 导读 ================= -->
+<h2 class="ch" id="ch0"><span class="ch-num">第 0 章</span>导读：这份教程怎么用</h2>
+<p class="lead">在开始之前，先说清楚三件事：这份教程假设你懂什么、它按什么顺序讲、以及页面里的交互演示是什么。</p>
+
+<h3>0.1 假设与不假设</h3>
+<p><strong>这份教程假设</strong>：你有一门编程语言的基础（会变量、函数、分支、循环）。教程使用 Godot 自带的 <strong>GDScript</strong> 语言，它长得非常像 Python，第 4 章会从零讲起，所以即使你从没写过 Python 也能跟上。</p>
+<p><strong>这份教程不假设</strong>：你懂任何游戏开发词汇。渲染、物理、精灵、信号、delta……这些词第一次出现时都会解释，每章末尾还配有 ✏️ 动手练习。</p>
+<div class="note web" data-t="">如果你恰好有 Web 前端经验：像这样的粉色盒子会把每个新概念对照到 DOM、事件监听、CSS 定位等你已经熟悉的东西上——没有 Web 背景的读者直接跳过它们即可，完全不影响主线。</div>
+
+<h3>0.2 阅读路线</h3>
+<table class="tbl">
+  <tr><th>阶段</th><th>章节</th><th>你会获得什么</th></tr>
+  <tr><td><b>地基</b></td><td>第 1～3 章</td><td>理解游戏引擎是什么、Godot 的核心世界观：<b>节点</b>与<b>场景</b>。这是全教程最重要的一部分。</td></tr>
+  <tr><td><b>语言与机制</b></td><td>第 4～6 章</td><td>GDScript 语法、节点生命周期、<b>信号</b>（对象之间通信的方式）、实例化复用。</td></tr>
+  <tr><td><b>工程化</b></td><td>第 7 章</td><td>项目里每个文件是什么、推荐目录结构、<code>res://</code> 与 <code>user://</code>、全局单例、输入映射。</td></tr>
+  <tr><td><b>实战</b></td><td>第 8 章</td><td>把前面所有知识串起来，从空白项目做出一个完整小游戏。</td></tr>
+  <tr><td><b>进阶地图</b></td><td>第 9～12 章</td><td>物理、动画、UI、导出发布——了解每块地图长什么样，用时再深挖。</td></tr>
+  <tr><td><b>工具箱</b></td><td>第 13 章 + 附录</td><td>常见报错与坑、GDScript 速查表、术语表。</td></tr>
+</table>
+
+<h3>0.3 页面里的交互演示怎么用</h3>
+<p>教程中有多个蓝色边框的 <b>交互演示卡片</b>（标题带呼吸灯圆点）。它们不是装饰图片，而是真的可操作的小程序：有的要你点按钮，有的要你拖滑块，有的是可以直接用键盘玩的小游戏。文字讲不明白的地方，演示会替文字说话。</p>
+<div class="note tip" data-t="">每章末尾都有 ✏️ <b>动手练习</b>，建议至少完成第 3、4、5、8 章的练习——游戏开发是手艺活，看会 ≠ 会做。</div>
+<div class="note term" data-t=""><b>约定</b>：教程中 <code>Player</code>、<code>Sprite2D</code> 这类首字母大写的驼峰词是 Godot 里的<b>类/节点名</b>；<code>res://</code>、<code>_ready()</code> 这类等宽字体的词是需要你原样输入的<b>代码或路径</b>。</div>
+
+<!-- ================= 第 1 章 ================= -->
+<h2 class="ch" id="ch1"><span class="ch-num">第 1 章</span>认识 Godot：引擎、游戏循环与世界观</h2>
+<p class="lead">写游戏和写网页、写管理后台最大的区别不在语言，而在“程序的主导权”。这一章先建立这个最底层的心智模型，再介绍 Godot 本身。</p>
+
+<h3>1.1 什么是游戏引擎</h3>
+<p>一款游戏需要做的事远比“画几个图、放几个音效”多：实时绘制画面（渲染）、处理键盘手柄输入（输入）、模拟碰撞和重力（物理）、播放音频（音频）、管理场景切换、跨平台打包发布……<strong>游戏引擎</strong>就是把这些底层能力打包成一套现成的框架，让你把精力集中在“游戏本身”上。</p>
+<p>你可以把它类比成 Web 世界的关系：<strong>Godot 之于游戏 ≈ 浏览器 + 前端框架之于网页</strong>。浏览器负责把 HTML/CSS/JS 变成像素并处理事件，框架帮你组织代码结构；Godot 负责把你的代码和资源变成画面并处理输入，节点/场景体系帮你组织代码结构。</p>
+
+<figure class="reveal">
+<svg viewBox="0 0 680 250" width="100%" style="max-width:680px">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#66b1ff"/></marker>
+  </defs>
+  <rect x="14" y="14" width="652" height="222" rx="12" fill="#20242e" stroke="#333b4a"/>
+  <text x="30" y="40" fill="#8b94a3" font-size="13">你的游戏代码与资源（GDScript / 场景 / 图片 / 音效）</text>
+  <rect x="30" y="54" width="620" height="34" rx="8" fill="#2a3142" stroke="#414c60"/>
+  <text x="340" y="76" fill="#eef2f7" font-size="13.5" text-anchor="middle" font-weight="bold">场景树 SceneTree：你的游戏世界本身（一棵节点树）</text>
+  <line x1="340" y1="92" x2="340" y2="118" stroke="#66b1ff" stroke-width="1.6" marker-end="url(#arr)"/>
+  <text x="30" y="132" fill="#8b94a3" font-size="13">引擎内部按功能拆成若干“服务”（Server），各自独立高效运转：</text>
+  <g font-size="13.5" font-weight="bold" text-anchor="middle">
+    <rect x="36" y="146" width="120" height="66" rx="8" fill="#2b3547" stroke="#699ce8"/><text x="96" y="174" fill="#699ce8">渲染服务</text><text x="96" y="194" fill="#8b94a3" font-size="11.5" font-weight="normal">RenderingServer</text>
+    <rect x="172" y="146" width="120" height="66" rx="8" fill="#2b3547" stroke="#ff9457"/><text x="232" y="174" fill="#ff9457">物理服务</text><text x="232" y="194" fill="#8b94a3" font-size="11.5" font-weight="normal">PhysicsServer2D/3D</text>
+    <rect x="308" y="146" width="120" height="66" rx="8" fill="#2b3547" stroke="#59c8d8"/><text x="368" y="174" fill="#59c8d8">音频服务</text><text x="368" y="194" fill="#8b94a3" font-size="11.5" font-weight="normal">AudioServer</text>
+    <rect x="444" y="146" width="120" height="66" rx="8" fill="#2b3547" stroke="#e35db4"/><text x="504" y="174" fill="#e35db4">输入服务</text><text x="504" y="194" fill="#8b94a3" font-size="11.5" font-weight="normal">Input</text>
+    <rect x="580" y="146" width="70" height="66" rx="8" fill="#2b3547" stroke="#c9a2ff"/><text x="615" y="174" fill="#c9a2ff" font-size="12.5">窗口/</text><text x="615" y="194" fill="#8b94a3" font-size="11.5" font-weight="normal">Display</text>
+  </g>
+  <text x="340" y="228" fill="#6b7688" font-size="11.5" text-anchor="middle">大多数时候你不需要直接碰它们——通过节点（Node）间接使用即可</text>
+</svg>
+<figcaption><b>图 1-1</b>　Godot 的分层结构：你写的是场景树和脚本，引擎把脏活累活（画像素、算碰撞）分给各“服务”完成</figcaption>
+</figure>
+
+<h3>1.2 为什么选 Godot</h3>
+<p>市面上的主流引擎还有 Unity、Unreal、Cocos 等。Godot 的特点是：</p>
+<ul>
+  <li><strong>完全免费开源</strong>（MIT 协议）：没有订阅费、没有分成、没有“个人版/商业版”的区别，公司项目也能随便用。</li>
+  <li><strong>极轻量</strong>：整个引擎只有一个约 100MB 的可执行文件，免安装，解压即用，拷到 U 盘里也能跑。</li>
+  <li><strong>节点/场景架构极其直观</strong>（下一章详述）：上手速度公认是主流引擎里最快的。</li>
+  <li><strong>2D 是“一等公民”</strong>：Godot 的 2D 用专门的 2D 渲染器，单位就是像素，不需要像某些引擎那样“假装在 3D 里做 2D”，像素级精准且性能好。</li>
+  <li><strong>一套代码全平台导出</strong>：Windows / macOS / Linux / Android / iOS / Web（HTML5）都能导出。</li>
+  <li><strong>语言自由</strong>：自带 GDScript（推荐新手），也支持 C#，还能用 GDExtension 接入 C++。</li>
+</ul>
+<div class="note tip" data-t="">如果你做的是 2D 游戏或中小型 3D 游戏，Godot 是当前上手最快、心负担最小的选择之一。它尤其适合独立游戏和学习阶段——本教程的所有例子都是 2D。</div>
+
+<h3>1.3 最重要的概念转变：游戏循环</h3>
+<p>这一节是全书的第一块基石，请务必吃透。</p>
+<p>你以前写的程序（网页、脚本、后端服务）大多是<strong>被动的</strong>：程序停在原地等事件，用户点了按钮、请求到了、定时器响了，代码才跑一下，跑完继续待机。屏幕上显示的内容在你动手改它之前是<strong>静止的</strong>。</p>
+<p>而游戏是<strong>主动的、连续的</strong>：只要游戏在运行，哪怕你一个键都不按，画面也在动（角色待机呼吸、背景云飘过）。因为游戏在以每秒几十上百次的频率不知疲倦地执行一个死循环，这个循环叫<strong>游戏循环（Game Loop）</strong>，每一圈叫一<strong>帧（Frame）</strong>：</p>
+
+<div class="flow reveal">
+  <div class="stage"><div class="runner"></div><b>① 处理输入</b><span>读键盘/手柄/鼠标状态</span></div>
+  <div class="arrow">➜</div>
+  <div class="stage"><div class="runner"></div><b>② 更新世界</b><span>移动角色、计算碰撞、AI、动画推进</span></div>
+  <div class="arrow">➜</div>
+  <div class="stage"><div class="runner"></div><b>③ 渲染</b><span>把更新后的世界画成一幅画面</span></div>
+  <div class="arrow">↺</div>
+  <div class="stage"><div class="runner"></div><b>循环 × 每秒 60 次以上</b><span>直到用户退出游戏</span></div>
+</div>
+
+<figcaption style="text-align:center;margin:-8px 0 22px"><b>图 1-2</b>　游戏循环：一帧之内发生的三件事，每秒重复几十次</figcaption>
+
+<p><strong>帧率（FPS，Frames Per Second）</strong>就是循环每秒跑多少圈。玩家屏幕可能是 60Hz、144Hz 甚至 240Hz，所以“更新世界”这一步的耗时（帧间隔）是不确定的——这带来一个所有游戏程序员都绕不开的问题：<em>“角色每帧走 10 像素”在 144Hz 屏幕上会比 60Hz 快 2.4 倍</em>。解决方案叫 <strong>delta</strong>（时间增量），第 4 章会用一个可交互的演示彻底讲明白它，这里先记住结论：<b>写移动逻辑时永远用“速度 × delta”，不要用“每帧固定多少像素”</b>。</p>
+
+<div class="note web" data-t="">对照 Web：页面动画通常只有你调用 <code>requestAnimationFrame</code> 才有一帧；而游戏相当于整个程序 <em>永远</em> 住在 <code>requestAnimationFrame</code> 里。你在 Godot 里写的 <code>_process(delta)</code> 函数（第 4 章）就是被每一帧调用一次的“更新世界”钩子。</div>
+<div class="note term" data-t=""><b>帧（Frame）</b>= 游戏循环执行一圈；<b>帧率 FPS</b>= 每秒循环次数；<b>delta</b>= 上一帧到这一帧经过的秒数（如 60fps 时约 0.0167）。</div>
+
+<h3>1.4 Godot 三件套：引擎、语言、编辑器</h3>
+<table class="tbl">
+  <tr><th>组成</th><th>是什么</th><th>类比 Web</th></tr>
+  <tr><td><b>引擎（运行时）</b></td><td>提供游戏循环、渲染、物理、音频等能力，也是你导出游戏的运行环境</td><td>浏览器</td></tr>
+  <tr><td><b>GDScript</b></td><td>Godot 自有的脚本语言，Python 风格、为游戏 API 深度定制、秒级热重载</td><td>JavaScript 之于浏览器</td></tr>
+  <tr><td><b>编辑器</b></td><td>一个用 Godot 自己写成的图形程序，用于搭建场景、调属性、写代码、调试、导出</td><td>VS Code + 浏览器 DevTools + 设计器的合体</td></tr>
+</table>
+<p>一个有意思的事实：Godot 编辑器本身就是用 Godot 写的——所以你在编辑器里看到的每一个面板、按钮，都是用你正在学的同一套 API（节点、Control、主题）做出来的。你学的这套东西，上限就是编辑器本身。</p>
+
+<h3>1.5 版本须知（很重要）</h3>
+<p>本教程基于 <strong>Godot 4.x</strong>（撰写时最新稳定版为 4.7，4.0 之后的语法一致）。Godot 3.x 与 4.x 差异巨大（例如 <code>onready var</code> → <code>@onready var</code>、<code>move_and_slide(velocity)</code> → <code>move_and_slide()</code>）。网上搜旧教程时先看一眼是 3 还是 4，<strong>语法对不上是新手最大的挫败感来源</strong>。</p>
+<div class="note warn" data-t="">搜索资料时优先看官方文档 <a href="https://docs.godotengine.org/zh-cn/latest/" target="_blank">docs.godotengine.org</a>（有官方中文版），并在页面上方把语言/版本切换到 4.x 最新版。</div>
+
+<div class="exercise">
+<ol>
+  <li>用自己的话（不超过三句）向一个朋友解释：“为什么游戏必须有个死循环，而网页不需要？”</li>
+  <li>从 <a href="https://godotengine.org/download" target="_blank">godotengine.org/download</a> 下载 Godot 4.x 标准版（不是 .NET 版，除非你想用 C#），解压，双击打开——能看到项目管理器就算成功。下一章我们就从这里开始。</li>
+</ol>
+</div>
+<!-- ================= 第 2 章 ================= -->
+<h2 class="ch" id="ch2"><span class="ch-num">第 2 章</span>安装与编辑器：认识你的驾驶舱</h2>
+<p class="lead">Godot 免安装、免配置，但界面面板不少。这一章带你把每个面板“点名”一遍——认不出面板，后面的教程就没法跟着做。</p>
+
+<h3>2.1 安装：解压即用</h3>
+<ol>
+  <li>打开 <a href="https://godotengine.org/download" target="_blank">godotengine.org/download</a>，选 <strong>Standard</strong>（标准版，用 GDScript）或 <strong>.NET</strong>（附带 C# 支持）。本教程用标准版。</li>
+  <li>下载得到一个压缩包，里面只有一个可执行文件（Windows 是 <code>Godot_v4.x.exe</code）。<strong>没有安装向导</strong>，解压到任意英文路径（如 <code>D:\Godot\</code>），双击即可运行。</li>
+  <li>首次启动看到的是<strong>项目管理器（Project Manager）</strong>：管理你电脑上的所有 Godot 项目。点 <strong>新建（New）</strong>，填项目名、选一个空文件夹，渲染器保持默认（Forward+），点 <strong>Create &amp; Edit</strong> 就进入了编辑器。</li>
+</ol>
+<div class="note warn" data-t="">项目路径和游戏素材路径尽量用<b>纯英文、不含空格</b>。绝大多数新手“打不开文件/贴图加载失败”的诡异问题，都和中文路径、特殊字符有关。</div>
+
+<h3>2.2 编辑器全景</h3>
+<p>下面这张“模拟图”就是 Godot 4 编辑器的布局。Godot 编辑器有四个工作区（顶部标签）：<strong>2D / 3D / Script（脚本）/ AssetLib（素材库）</strong>，同一时刻显示一个：</p>
+
+<div class="editor-mock reveal">
+  <div class="em-top">
+    <div class="ws on">2D</div><div class="ws">3D</div><div class="ws">脚本</div><div class="ws">AssetLib</div>
+    <span style="margin-left:auto;color:#8b94a3">▶ ▶▶ ⏸ — 运行按钮（右上角，见下文）</span>
+  </div>
+  <div class="em-grid">
+    <div class="em-pane">
+      <h5><span class="pn">① 场景 dock</span>（Scene）</h5>
+      <div class="row w80"></div><div class="row w60"></div><div class="row w80"></div>
+      <div style="margin:10px 0 4px;color:#699ce8">↳ 当前打开的场景的节点树</div>
+      <h5 style="margin-top:16px"><span class="pn">② 文件系统 dock</span>（FileSystem）</h5>
+      <div class="row w40"></div><div class="row w80"></div><div class="row w60"></div>
+      <div style="margin-top:8px;color:#8b94a3">↳ 项目里的所有文件（res://）</div>
+    </div>
+    <div class="em-pane viewport">
+      <span class="vp-hint">③ 视口（Viewport / 工作区）</span>
+      <svg width="70%" viewBox="0 0 300 160">
+        <line x1="0" y1="130" x2="300" y2="130" stroke="#3a4657" stroke-width="2"/>
+        <rect x="130" y="96" width="26" height="26" rx="5" fill="#478cbf"/>
+        <rect x="130" y="96" width="26" height="26" rx="5" fill="none" stroke="#66b1ff" stroke-dasharray="3 3"/>
+        <circle cx="70" cy="60" r="14" fill="#ff9457" opacity=".8"/>
+        <rect x="215" y="70" width="16" height="16" fill="#e35db4" opacity=".8"/>
+        <text x="146" y="86" fill="#66b1ff" font-size="10">Player</text>
+        <text x="34" y="42" fill="#8b94a3" font-size="9">在这里拖放、移动、缩放节点</text>
+      </svg>
+    </div>
+    <div class="em-pane">
+      <h5><span class="pn">④ 检查器</span>（Inspector）</h5>
+      <div style="color:#8b94a3;font-size:11.5px;margin-bottom:6px">当前选中节点的所有属性</div>
+      <div class="row w80"></div><div class="row w60"></div><div class="row w80"></div><div class="row w40"></div><div class="row w80"></div><div class="row w60"></div>
+      <div style="color:#8b94a3;margin-top:10px">如 position、scale、modulate、script…</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:6px;padding:7px 12px;background:#191d26;border-top:1px solid var(--border)">
+    <div class="row w40" style="margin:0"></div><span style="color:#8b94a3">⑤ 底部 dock：输出（Output）/ 调试器 / 音频 —— 程序的打印和报错都在「输出」里</span>
+  </div>
+</div>
+<figcaption style="text-align:center;margin-top:8px"><b>图 2-1</b>　编辑器五大区域。中央视口旁边有动画关键帧等工具，先不用管</figcaption>
+
+<p>五个区域各自的角色：</p>
+<table class="tbl">
+  <tr><th>区域</th><th>干什么</th><th>类比 Web</th></tr>
+  <tr><td><b>① 场景 dock</b></td><td>展示当前场景的节点树；点选节点、拖拽建立父子关系</td><td>DevTools 的 DOM 树面板</td></tr>
+  <tr><td><b>② 文件系统 dock</b></td><td>浏览项目内所有文件，双击打开场景/脚本/素材</td><td>VS Code 文件树</td></tr>
+  <tr><td><b>③ 视口</b></td><td>可视化编辑场景：移动节点、摆关卡</td><td>浏览器画布 + DevTools 元素高亮的合体</td></tr>
+  <tr><td><b>④ 检查器</b></td><td>查看/修改选中节点的每个属性（改完立即生效）</td><td>DevTools 的 Styles 面板</td></tr>
+  <tr><td><b>⑤ 底部 dock</b></td><td>运行输出、调试器、音频总线。<code>print()</code> 的结果出现在「输出」</td><td>DevTools Console</td></tr>
+</table>
+
+<h3>2.3 必须记住的快捷键与按钮</h3>
+<table class="tbl">
+  <tr><th>操作</th><th>说明</th></tr>
+  <tr><td><kbd>F5</kbd></td><td>运行项目（从主场景启动）。第一次会问你主场景是哪个</td></tr>
+  <tr><td><kbd>F6</kbd></td><td>运行当前打开的场景（不一定是主场景），调试单个场景神器</td></tr>
+  <tr><td><kbd>F8</kbd></td><td>停止运行</td></tr>
+  <tr><td><kbd>Ctrl+S</kbd></td><td>保存当前场景。⚠️ 新手高频坑：<b>改了代码或场景没保存，运行当然没变化</b></td></tr>
+  <tr><td><kbd>Ctrl+Shift+O</kbd></td><td>快速打开文件</td></tr>
+  <tr><td><kbd>Ctrl+点击</kbd> 代码中的类名/函数</td><td>跳转到定义（官方文档也一样能跳）</td></tr>
+</table>
+<p>右上角一排播放按钮：<b>▶</b> 运行主场景（=F5）、<b>▶▶</b> 运行特定场景、<b>▶️ 电影图标</b> 运行当前场景（=F6）。旁边还有「远程调试」「重新加载」等，新手阶段只用前两个。</p>
+
+<h3>2.4 玩一个官方模板热身</h3>
+<p>回到项目管理器 → 点 <strong>AssetLib</strong> 标签 → 搜索并下载官方示例（如 <em>“2D Platformer”</em> 或 <em>“First Person Starter”</em>），打开后直接按 <kbd>F5</kbd> 跑起来。现在你的目标不是看懂它，而是<strong>建立感性认识</strong>：试试在场景 dock 里点选几个节点，观察视口和检查器如何联动——选中谁，检查器就显示谁的属性。</p>
+
+<div class="exercise">
+<ol>
+  <li>新建一个空项目，然后按 <kbd>F5</kbd>：会弹窗说“没有主场景”，点 Choose 选择你随手建的场景，观察空窗口运行起来是什么样（一个灰色的窗口——这也是一种“游戏”）。</li>
+  <li>把编辑器界面语言切成中文：Editor → Editor Settings → General → Editor Settings → Language。之后如果看到中英混合的叫法不要慌，本教程两种叫法都会给。</li>
+</ol>
+</div>
+
+<!-- ================= 第 3 章 ================= -->
+<h2 class="ch" id="ch3"><span class="ch-num">第 3 章</span>核心概念：节点与场景（Godot 世界观）</h2>
+<p class="lead">这一章是全教程的心脏。Godot 里的一切游戏内容，都是一棵“节点树”上的一部分；把节点树拆成块复用，就成了“场景”。理解了本章，你就理解了 Godot。</p>
+
+<h3>3.1 节点 Node：最小能力单元</h3>
+<p><strong>节点（Node）</strong>是 Godot 里最基本、不可再分的构件。每个节点只负责<strong>一件事</strong>：</p>
+<ul>
+  <li><code>Sprite2D</code> 只负责“显示一张图片”</li>
+  <li><code>Label</code> 只负责“显示一段文字”</li>
+  <li><code>AudioStreamPlayer</code> 只负责“播放一段声音”</li>
+  <li><code>Timer</code> 只负责“每隔一段时间发个通知”</li>
+  <li><code>CharacterBody2D</code> 只负责“提供一套可碰撞、可滑行的物理身体”</li>
+</ul>
+<p>节点自己几乎做不成一个游戏——把 <code>Sprite2D</code> 放进场景里，它就是一张静止的图。但<strong>把各司其职的节点组合起来，就能拼出任何东西</strong>。“玩家角色”就是：一个能移动的身体（CharacterBody2D）+ 一张外观图片（Sprite2D）+ 一个碰撞形状（CollisionShape2D）+ 一个音效（AudioStreamPlayer2D）。</p>
+<div class="note tip" data-t="">乐高类比：单个积木块（节点）功能简单到无聊，但块与块可以拼装（组合），而且拼好的成品还能继续往上拼。Godot 的所有设计都在鼓励“小而多”的节点组合，而不是“一个巨型节点包打天下”。</div>
+
+<h3>3.2 节点树：父子关系与继承的坐标</h3>
+<p>节点可以拥有<strong>子节点</strong>，子节点又能拥有子节点……整个游戏就是从根节点开始的一棵<strong>树（Tree）</strong>。父子关系不只是“列表里缩进一下”的装饰，它有实打实的物理含义：</p>
+<ol>
+  <li><strong>坐标继承（Transform 继承）</strong>：子节点的位置、旋转、缩放都是<strong>相对父节点</strong>的。父节点移动，子节点跟着一起移动——就像你坐在车上，车转弯你也跟着转弯，哪怕你自己在车里一动不动。</li>
+  <li><strong>生命周期绑定</strong>：删除父节点时，它所有的子节点都会被一起删除。</li>
+  <li><strong>渲染层级</strong>：2D 中，列表里靠下的节点画在上面（后画的盖住先画的）。</li>
+  <li><strong>行为联动</strong>：父节点被暂停，子节点默认也暂停。</li>
+</ol>
+
+<p>第 1 条是新手最容易踩坑的一条，值得单独演示。看下面这辆坦克：车身（父节点）在移动和转向，炮塔（子节点）只定义了“我在车身坐标系里的位置是 (0, −20)”，它自己从没说过“我在屏幕的哪里”——但它的屏幕位置一直在正确变化：</p>
+
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>交互演示 3-1</b><span>transform 继承：子节点坐标永远是“相对父节点”的</span></div>
+  <div class="demo-body">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;align-items:center">
+      <button class="btn primary" id="tankPlay">▶ 播放</button>
+      <label style="font-size:13.5px;color:var(--muted);display:flex;gap:6px;align-items:center;cursor:pointer">
+        <input type="checkbox" id="turretDetach"> 把炮塔改成“脱离父节点”（不再跟随车身）
+      </label>
+    </div>
+    <svg id="tankSvg" viewBox="0 0 640 300" width="100%" style="max-width:680px;background:#10131a;border-radius:8px">
+      <defs>
+        <linearGradient id="gnd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3142"/><stop offset="1" stop-color="#171a21"/></linearGradient>
+      </defs>
+      <rect x="0" y="240" width="640" height="60" fill="url(#gnd)"/>
+      <line x1="0" y1="240" x2="640" y2="240" stroke="#414c60" stroke-width="2"/>
+      <g id="tankBodyG">
+        <g id="tankVis">
+          <rect x="-62" y="8" width="124" height="18" rx="9" fill="#2f3646" stroke="#414c60"/>
+          <circle cx="-40" cy="17" r="5" fill="#414c60"/><circle cx="-20" cy="17" r="5" fill="#414c60"/><circle cx="0" cy="17" r="5" fill="#414c60"/><circle cx="20" cy="17" r="5" fill="#414c60"/><circle cx="40" cy="17" r="5" fill="#414c60"/>
+          <rect x="-55" y="-16" width="110" height="30" rx="8" fill="#3b5578" stroke="#5a83b5"/>
+        </g>
+        <g id="turretG">
+          <rect x="0" y="-5" width="36" height="9" rx="3" fill="#66b1ff"/>
+          <circle r="15" fill="#478cbf" stroke="#66b1ff" stroke-width="2"/>
+          <line x1="0" y1="0" x2="22" y2="0" stroke="#d8ecff" stroke-width="2" stroke-dasharray="4 3"/>
+        </g>
+      </g>
+      <circle id="turretGhost" r="15" fill="none" stroke="#e05656" stroke-width="1.5" stroke-dasharray="4 4" opacity="0"/>
+      <text x="16" y="286" fill="#8b94a3" font-size="12">红色虚线圈 = 车身上的炮塔挂载点（炮塔脱落后，挂载点继续随车身移动）</text>
+    </svg>
+    <div id="tankRead" style="font-family:var(--mono);font-size:13px;color:var(--muted);margin-top:10px;line-height:1.9">
+      炮塔的<b style="color:#66b1ff">局部坐标</b> position = (0, -20)　←—— 你在编辑器里设置的，永远不变<br>
+      炮塔的<b style="color:#ff9457">全局坐标</b> global_position = <span id="tankGlobal">(--, --)</span>　←—— 每帧由父节点变换推算出来
+    </div>
+    <p style="font-size:14px;color:var(--muted);margin-top:10px">注意看：炮塔自己在动（局部旋转），车身也在动（移动+转向），两者的效果<b>叠加</b>在炮塔的全局位置上。勾选“脱离父节点”后，炮塔的全局坐标骤然失效跟随——现实中这对应 <code>remove_child</code> / 改父节点的操作，坐标语义会瞬间改变。</p>
+  </div>
+</div>
+
+<div class="note term" data-t=""><b>Transform（变换）</b>：位置 position + 旋转 rotation + 缩放 scale 的总称。每个“空间型节点”（Node2D / Control / Node3D）都有。<b>局部坐标</b>=相对父节点；<b>全局坐标 global_position</b>=相对游戏世界原点。代码里 <code>position</code> 指局部，<code>global_position</code> 指全局，切记别混用。</div>
+<div class="note web" data-t="">对照 Web：节点树 ≈ DOM 树；坐标继承 ≈ CSS 中 <code>position:relative</code> 的父元素 + <code>position:absolute</code> 的子元素（子元素以父元素为定位基准）；删除父元素子元素也没了 ≈ 父节点被 <code>queue_free()</code> 时子节点一起释放。区别在于 Godot 的“相对定位”是默认且强制的，连旋转缩放也一起继承。</div>
+
+<h3>3.3 场景 Scene：可复用的节点子树</h3>
+<p>把一段节点子树（连同它的结构、属性、子节点）<strong>保存成一个文件</strong>，就是一个<strong>场景（Scene）</strong>，扩展名是 <code>.tscn</code>（文本格式）。几个关键认知：</p>
+<ul>
+  <li>场景不是“一个关卡”那么大的东西——它是<b>任意粒度</b>的组件。<code>player.tscn</code>（一个角色）、<code>health_bar.tscn</code>（一根血条）、甚至一个 <code>coin.tscn</code>（一枚金币）都各是一个场景。可以把场景理解为“自定义的、可复用的超级节点”。</li>
+  <li>场景里可以<b>嵌套</b>别的场景（称为<b>实例化 instancing</b>）。比如 <code>main.tscn</code>（主关卡）里放着 1 个 <code>player.tscn</code> 实例和 N 个 <code>enemy.tscn</code> 实例——注意是“放着同一个场景的多个实例”，就像同一个类 new 出多个对象。</li>
+  <li>游戏运行时，从主场景开始，所有嵌套的场景实例展开，最终仍然是<b>一棵完整的大节点树</b>。</li>
+</ul>
+
+<figure class="reveal">
+<svg viewBox="0 0 680 300" width="100%" style="max-width:680px">
+  <rect x="10" y="20" width="300" height="260" rx="12" fill="#20242e" stroke="#333b4a"/>
+  <rect x="380" y="40" width="280" height="200" rx="12" fill="#1c2530" stroke="#478cbf" stroke-dasharray="6 4"/>
+  <text x="30" y="46" fill="#eef2f7" font-size="14" font-weight="bold">main.tscn（关卡场景）</text>
+  <text x="396" y="66" fill="#66b1ff" font-size="14" font-weight="bold">enemy.tscn（敌人场景）</text>
+  <g font-size="13" fill="#c9d1dc">
+    <rect x="30" y="70" width="120" height="30" rx="7" fill="#2b3547" stroke="#414c60"/><text x="90" y="90" text-anchor="middle">Main (Node2D)</text>
+    <line x1="90" y1="100" x2="90" y2="120" stroke="#414c60"/>
+    <rect x="30" y="120" width="120" height="30" rx="7" fill="#2b3547" stroke="#478cbf"/><text x="90" y="140" text-anchor="middle">Player 实例</text>
+    <line x1="90" y1="150" x2="60" y2="176" stroke="#414c60"/><line x1="90" y1="150" x2="120" y2="176" stroke="#414c60"/>
+    <rect x="30" y="176" width="120" height="30" rx="7" fill="#2b3547" stroke="#66b1ff" stroke-dasharray="4 3"/><text x="90" y="196" text-anchor="middle">enemy.tscn 实例</text>
+    <rect x="30" y="228" width="120" height="30" rx="7" fill="#2b3547" stroke="#66b1ff" stroke-dasharray="4 3"/><text x="90" y="248" text-anchor="middle">enemy.tscn 实例</text>
+    <line x1="60" y1="206" x2="90" y2="228" stroke="#414c60"/><line x1="120" y1="206" x2="90" y2="228" stroke="#414c60"/>
+  </g>
+  <g font-size="13" fill="#c9d1dc">
+    <rect x="400" y="90" width="140" height="30" rx="7" fill="#2b3547" stroke="#ff9457"/><text x="470" y="110" text-anchor="middle">Enemy (Area2D)</text>
+    <line x1="470" y1="120" x2="470" y2="138" stroke="#414c60"/>
+    <rect x="400" y="138" width="140" height="30" rx="7" fill="#2b3547" stroke="#e35db4"/><text x="470" y="158" text-anchor="middle">ColorRect</text>
+    <line x1="470" y1="168" x2="470" y2="186" stroke="#414c60"/>
+    <rect x="400" y="186" width="140" height="30" rx="7" fill="#2b3547" stroke="#e35db4"/><text x="470" y="206" text-anchor="middle">CollisionShape2D</text>
+    <text x="400" y="236" fill="#8b94a3" font-size="11.5">一个文件、三行结构，</text>
+    <text x="400" y="252" fill="#8b94a3" font-size="11.5">可以无限实例化复用</text>
+  </g>
+  <path d="M 160 191 C 240 191, 320 105, 400 105" fill="none" stroke="#66b1ff" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+  <text x="235" y="135" fill="#66b1ff" font-size="12">实例化 ↘</text>
+</svg>
+<figcaption><b>图 3-1</b>　场景即文件，场景可嵌套：关卡场景里放置敌人场景的多个实例。运行时全部展开为一棵树</figcaption>
+</figure>
+
+<h3>3.4 主场景 Main Scene：游戏的入口</h3>
+<p>按 <kbd>F5</kbd> 运行游戏时，引擎加载的第一个场景叫<strong>主场景（Main Scene）</strong>，相当于 Web 前端里 <code>index.html</code> 的地位。它在 项目设置 → 应用程序 → 运行 → 主场景 里指定（第一次按 F5 时会弹窗让你选），对应 <code>project.godot</code> 文件里的 <code>run/main_scene</code> 配置项。之后的场景切换都用代码 <code>change_scene_to_file()</code> 完成（第 8 章用到）。</p>
+
+<h3>3.5 常用节点图鉴（交互版）</h3>
+<p>Godot 内置了几百种节点，新手只需先认识十几个。点击下面的树，右侧会显示该节点的说明和典型用法。<strong>颜色代表节点家族</strong>（Godot 图标也是这么配色的，认颜色比认名字更快）：</p>
+<div class="legend">
+  <span class="lg"><span class="dot" style="background:var(--n-base)"></span>基础/纯逻辑</span>
+  <span class="lg"><span class="dot" style="background:var(--n-2d)"></span>2D 家族</span>
+  <span class="lg"><span class="dot" style="background:var(--n-3d)"></span>3D 家族</span>
+  <span class="lg"><span class="dot" style="background:var(--n-ctrl)"></span>UI（Control）家族</span>
+  <span class="lg"><span class="dot" style="background:var(--n-phys)"></span>物理相关</span>
+  <span class="lg"><span class="dot" style="background:var(--n-audio)"></span>音频</span>
+  <span class="lg"><span class="dot" style="background:var(--n-anim)"></span>动画</span>
+</div>
+
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>交互演示 3-2</b><span>节点家族图鉴：点击任意节点查看说明</span></div>
+  <div class="demo-body">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px" class="node-explorer-grid">
+      <div id="nodeTree" style="font-family:var(--mono);font-size:13.5px;line-height:2;user-select:none;max-height:340px;overflow:auto"></div>
+      <div id="nodeInfo" style="border:1px solid var(--border2);border-radius:10px;padding:14px 16px;background:var(--panel);font-size:14px;min-height:200px">
+        <b style="color:var(--accent2)">👆 点左侧任意节点</b><br><span style="color:var(--muted)">这里会显示它的职责和典型用法。</span>
+      </div>
+    </div>
+    <style>@media(max-width:760px){.node-explorer-grid{grid-template-columns:1fr!important}}</style>
+  </div>
+</div>
+
+<div class="note warn" data-t="">“一个节点只做一件事”不是道德建议，而是<b>排错方法论</b>：当角色不动时，你可以分别关掉物理、动画、输入来定位问题；当一张图片不显示时，只需要检查 Sprite2D 的 texture 是否为空、可见性是否打开。巨型复合节点会让错误像一锅粥。</div>
+<div class="note web" data-t="">如果你写过 React：场景 ≈ 组件（可组合、可复用、有属性面板），实例化 ≈ <code>&lt;Enemy /&gt;</code> 渲染多次；场景树 ≈ 组件渲染出来的真实 DOM；信号（第 5 章）≈ 事件回调；检查器 ≈ 组件的 props 面板。</div>
+
+<h3>3.6 在编辑器里搭出第一个场景</h3>
+<p>把理论落成操作。目标：搭一个“玩家”场景，结构如下（第 8 章的实战会用真正的版本）：</p>
+<div class="tree">
+<ul>
+  <li><span class="nd"><span class="nd-dot cphys"></span>Player</span><span class="nd-type">CharacterBody2D —— 根节点，负责“怎么动”</span>
+    <ul>
+      <li><span class="nd"><span class="nd-dot cctrl"></span>ColorRect</span><span class="nd-type">外观：一个 28×28 的蓝色方块（正式项目换成 Sprite2D）</span></li>
+      <li><span class="nd"><span class="nd-dot cphys"></span>CollisionShape2D</span><span class="nd-type">碰撞形状：告诉物理引擎“我占多大地方”</span></li>
+    </ul>
+  </li>
+</ul>
+</div>
+<ol>
+  <li><strong>建根节点</strong>：场景 dock 上方点「+ 其他节点」（或 <kbd>Ctrl+A</kbd>），搜索 <code>CharacterBody2D</code> 回车。把它重命名为 <code>Player</code>（场景 dock 里双击改名，F2 也可以）。</li>
+  <li><strong>加外观</strong>：右键 Player → 添加子节点 → 选 <code>ColorRect</code>。在检查器里把 <b>Layout</b> 下的 size 改成 28×28，<b>color</b> 属性选个蓝色。你会在视口里立即看到方块。</li>
+  <li><strong>加碰撞形状</strong>：再给 Player 添加子节点 <code>CollisionShape2D</code>。注意：这个节点本身没有形状，需要在检查器的 <b>Shape</b> 属性里“新建 RectangleShape2D”，并把 size 也设为 28×28。⚠️ 碰撞形状必须手动指定，忘指定是新手第一大坑（运行时控制台会警告）。</li>
+  <li><strong>保存为场景</strong>：<kbd>Ctrl+S</kbd>，命名 <code>player.tscn</code>。</li>
+</ol>
+<p>观察一个细节：ColorRect 和 CollisionShape2D 挂在 Player 下面后，你拖动 Player，两个子节点会跟着走——这就是 3.2 讲的坐标继承，你已经亲手用上了。</p>
+
+<div class="note tip" data-t="">把节点从文件系统 dock 直接拖进视口/场景 dock，就完成了“实例化一个场景文件”。这是组装游戏最常用的动作。</div>
+
+<div class="exercise">
+<ol>
+  <li>在交互演示 3-1 中先<b>预测</b>：勾选“脱离父节点”后，炮塔全局坐标的读数会变成多少？然后勾选验证。</li>
+  <li>新建项目，搭出上面的 Player 场景并保存。故意不给 CollisionShape2D 指定 Shape，按 F5 运行看看控制台报什么警告。</li>
+  <li>把 ColorRect 拖到 CollisionShape2D 的<b>下面</b>（调整顺序），再用检查器把 Player 的 position 改到 (200, 150)，观察两件事：谁盖在谁上面？子节点的 position 数值有没有跟着变？（提示：子节点数值不变，但它们在屏幕上的位置变了——这就是局部坐标。）</li>
+</ol>
+</div>
+<!-- ================= 第 4 章 ================= -->
+<h2 class="ch" id="ch4"><span class="ch-num">第 4 章</span>GDScript 与节点生命周期：让节点动起来</h2>
+<p class="lead">节点是躯壳，脚本是灵魂。本章讲清两件事：GDScript 语言本身，以及“引擎在什么时候调用你写的哪些函数”——即节点生命周期。</p>
+
+<h3>4.1 脚本如何附着在节点上</h3>
+<p>GDScript 文件以 <code>.gd</code> 结尾，是一个纯文本文件。它可以<strong>附着（attach）</strong>到一个节点上：在编辑器里选中节点 → 检查器最上方点「附加脚本」→ 保存为 <code>xxx.gd</code>。附着后，脚本里写的 <code>extends 节点类型</code> 声明了“我继承哪个类”：</p>
+<div class="codeblock" data-lang="GDScript · 最小可运行脚本"><button class="copy-btn">复制</button><pre><code class="gd">extends Sprite2D   # 本脚本附着在一个 Sprite2D 节点上，给它添加行为
+
+func _ready() -&gt; void:
+	print("场景就绪，我被创建啦！")
+
+func _process(delta: float) -&gt; void:
+	rotation += 1.5 * delta   # 让这个精灵每秒旋转 1.5 度</code></pre></div>
+<p>按 <kbd>F5</kbd> 运行，这个精灵就会真的转起来。注意缩进用 <strong>Tab</strong>（Godot 默认，和 Python 用空格不同），一行一条语句、不用写分号。</p>
+
+<h3>4.2 GDScript 十分钟速成</h3>
+<div class="cols2">
+<div>
+<h4>变量与类型</h4>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">var hp := 100            # := 让编译器推断类型（推荐）
+var name: String = "玩家" # 显式标注类型（也推荐）
+var speed = 300.0        # 不标类型也合法，但不利于查错
+const MAX_HP := 999      # 常量，编译期确定
+var items := ["剑", "盾"] # Array 数组
+var stats := {"atk": 10, "def": 5} # Dictionary 字典
+
+hp -= 10                 # 无需声明关键字即可改值</code></pre></div>
+</div>
+<div>
+<h4>控制流与函数</h4>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">func take_damage(amount: int) -&gt; void:
+	hp -= amount
+	if hp &lt;= 0:
+		die()
+	elif hp &lt; 30:
+		print("血量告急！")
+	else:
+		print("还好")
+
+	for item in items:
+		print(item)
+
+func die() -&gt; void:
+	queue_free()   # 自毁（安全地在帧末删除节点）</code></pre></div>
+</div>
+</div>
+
+<h4>必须认识的：Vector2 向量</h4>
+<p>2D 游戏里“位置/速度/方向”全是 <strong>Vector2</strong>（带 x、y 两个分量的数对），它是出现频率最高的类型：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">var pos := Vector2(100, 50)      # 一个点：x=100, y=50
+var dir := Vector2.RIGHT         # 内置常量：(1, 0)。另有 LEFT/UP/DOWN
+var vel := dir * 300.0           # 方向 × 速度 = 每秒位移 300 像素
+pos += vel * 0.016               # 位移 = 速度 × 时间（delta 的核心思想）
+
+var dist := pos.distance_to(Vector2.ZERO) # 到原点的距离
+var angle := (Vector2(1,0)).angle()       # 向量的角度（弧度）</code></pre></div>
+<div class="note tip" data-t="">2D 坐标系：原点 (0,0) 在左上角，<b>x 向右为正，y 向下为正</b>。“向上飞”是 y 减小，这对从数学/网页 CSS 来的人都是个惯性陷阱。3D 则是 y 向上。</div>
+
+<h4>格式化字符串与其他常用语法</h4>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">score_label.text = "得分 %d，速度 %.1f" % [score, speed]  # 类似 printf
+print("玩家 " + name)          # 字符串拼接
+var n := int("42")             # 类型转换
+match direction:               # 类似 switch，但更强大
+	Vector2.UP: print("上")
+	Vector2.DOWN: print("下")
+	_: print("其他")       # _ 通配</code></pre></div>
+
+<div class="note web" data-t="">对照 JS：GDScript 的 <code>var</code> ≈ <code>let</code>，<code>const</code> ≈ <code>const</code>，<code>func</code> ≈ <code>function</code>，字典 ≈ 对象字面量。最大的差异：<b>GDScript 按缩进分块</b>（如 Python），且类型标注是可选的但强烈推荐（运行时会查错、编辑器会补全）。</div>
+<div class="note warn" data-t="">GDScript 数组的元素默认是<b>弱类型</b>的。<code>var arr := [1, 2, 3]</code> 可以塞进字符串而不报错。需要严格类型时用类型化数组：<code>var arr: Array[int] = [1, 2, 3]</code>。</div>
+
+<h3>4.3 生命周期：引擎会在什么时机调用你</h3>
+<p>脚本里那些以下划线开头、你并没有主动调用的函数（<code>_ready</code>、<code>_process</code>……）都是引擎的<strong>生命周期回调</strong>：引擎在特定时机自动调用它们。就像 Web 里的 <code>DOMContentLoaded</code> 和 <code>requestAnimationFrame</code> 回调——<b>你负责提供函数，引擎负责按时调用</b>。</p>
+<table class="tbl">
+  <tr><th>回调</th><th>触发时机</th><th>典型用途</th></tr>
+  <tr><td><code>_init()</code></td><td>对象构造时（还没进场景树）</td><td>初始化成员变量，此时<strong>不要</strong>访问子节点</td></tr>
+  <tr><td><code>_enter_tree()</code></td><td>进入场景树时（自己刚被挂上）</td><td>极少用</td></tr>
+  <tr><td><code>_ready()</code></td><td><b>进入场景树，且所有子节点也都就绪之后</b>，只执行一次</td><td>初始化：取引用、连信号、设初始状态。<b>最常用</b></td></tr>
+  <tr><td><code>_process(delta)</code></td><td><b>每一渲染帧</b>一次（帧率不定）</td><td>非物理的运动、动画、倒计时、UI 刷新</td></tr>
+  <tr><td><code>_physics_process(delta)</code></td><td><b>每物理节拍</b>一次（默认固定 60 次/秒）</td><td>移动角色、施力——所有与物理/碰撞相关的逻辑</td></tr>
+  <tr><td><code>_input(event)</code> / <code>_unhandled_input(event)</code></td><td>有输入事件发生时</td><td>响应键盘鼠标（更推荐用 Input Map，见 4.6）</td></tr>
+  <tr><td><code>_exit_tree()</code></td><td>即将被移出场景树</td><td>清理工作，较少用</td></tr>
+</table>
+
+<p>一帧之内，引擎按照固定顺序驱动这一切：</p>
+<div class="flow reveal">
+  <div class="stage"><div class="runner"></div><b>_input 事件</b><span>键盘鼠标事件逐个派发</span></div>
+  <div class="arrow">➜</div>
+  <div class="stage"><div class="runner"></div><b>_process(delta)</b><span>每个节点的帧逻辑（父先子后）</span></div>
+  <div class="arrow">➜</div>
+  <div class="stage"><div class="runner"></div><b>物理节拍 ×60Hz</b><span>_physics_process + 物理世界求解（与帧率解耦）</span></div>
+  <div class="arrow">➜</div>
+  <div class="stage"><div class="runner"></div><b>渲染</b><span>把最终状态画到屏幕</span></div>
+</div>
+<figcaption style="text-align:center;margin:-6px 0 22px"><b>图 4-1</b>　一帧内的执行顺序。物理节拍固定 60Hz，渲染帧率随设备波动，两者各自独立跳动：</figcaption>
+
+<figure class="reveal">
+<svg viewBox="0 0 680 150" width="100%" style="max-width:680px">
+  <style>
+    @keyframes playhead{from{transform:translateX(0)}to{transform:translateX(640px)}}
+    .ph{animation:playhead 3s linear infinite}
+  </style>
+  <text x="14" y="24" fill="#699ce8" font-size="13" font-weight="bold">渲染帧（间隔不均：这台设备在 60fps 与 45fps 间波动）</text>
+  <g stroke="#699ce8" stroke-width="2">
+    <line x1="20" y1="34" x2="20" y2="54"/><line x1="105" y1="34" x2="105" y2="54"/><line x1="175" y1="34" x2="175" y2="54"/><line x1="280" y1="34" x2="280" y2="54"/><line x1="335" y1="34" x2="335" y2="54"/><line x1="450" y1="34" x2="450" y2="54"/><line x1="545" y1="34" x2="545" y2="54"/><line x1="580" y1="34" x2="580" y2="54"/><line x1="660" y1="34" x2="660" y2="54"/>
+  </g>
+  <g fill="#3a5a80" font-size="10"><text x="24" y="66">Δ16.7ms</text><text x="120" y="66">Δ22ms</text><text x="330" y="66">Δ37ms</text><text x="590" y="66">Δ10ms</text></g>
+  <text x="14" y="96" fill="#ff9457" font-size="13" font-weight="bold">物理节拍（严格均匀：每 1/60 秒一拍，帧率低时一帧补多拍，帧率高时有的帧不拍）</text>
+  <g stroke="#ff9457" stroke-width="2">
+    <line x1="20" y1="106" x2="20" y2="126"/><line x1="80" y1="106" x2="80" y2="126"/><line x1="140" y1="106" x2="140" y2="126"/><line x1="200" y1="106" x2="200" y2="126"/><line x1="260" y1="106" x2="260" y2="126"/><line x1="320" y1="106" x2="320" y2="126"/><line x1="380" y1="106" x2="380" y2="126"/><line x1="440" y1="106" x2="440" y2="126"/><line x1="500" y1="106" x2="500" y2="126"/><line x1="560" y1="106" x2="560" y2="126"/><line x1="620" y1="106" x2="620" y2="126"/><line x1="668" y1="106" x2="668" y2="126"/>
+  </g>
+  <rect class="ph" x="0" y="20" width="2" height="116" fill="#66b1ff" opacity="0.85"/>
+</svg>
+<figcaption><b>图 4-2</b>　渲染帧与物理节拍是两条独立的“钟”。所以物理逻辑写在 <code>_physics_process</code>，并使用它传来的 delta</figcaption>
+</figure>
+
+<p><code>_ready</code> 的执行顺序也值得记住一条规则：<strong>子节点先 ready，父节点后 ready</strong>（从树的深处往外逐层完成）。所以父节点的 <code>_ready</code> 里可以放心访问所有子节点：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">func _ready() -&gt; void:
+	print("我所有的子节点都已经就绪，可以放心取用")
+	$Sprite2D.modulate = Color.RED   # $ 是获取子节点的简写，见 4.5</code></pre></div>
+
+<h3>4.4 delta：让移动速度与帧率无关</h3>
+<p>回忆第 1 章的游戏循环。假如你在 <code>_process</code> 里写“每帧 position.x += 10”，那么：</p>
+<ul>
+  <li>在 60fps 的电脑上：每秒移动 600 像素</li>
+  <li>在 144fps 的电脑上：每秒移动 1440 像素——<b>玩家设备越好，你的游戏越快，这是 bug</b></li>
+</ul>
+<p>正确姿势是乘上 delta（本帧距上帧的秒数）：“每帧移动 = 速度(像素/秒) × delta”。这样无论每秒跑多少帧，<strong>速度都被换算成基于真实时间的</strong>。试着在下面的演示里切换帧率，观察两辆车的差距：</p>
+
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>交互演示 4-1</b><span>delta 演示：同一段代码，不同帧率下的两种命运</span></div>
+  <div class="demo-body">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;align-items:center">
+      <button class="btn primary" id="deltaStart">▶ 开始</button>
+      <span style="color:var(--muted);font-size:13.5px">模拟帧率：</span>
+      <span class="anchor-btns" style="margin:0">
+        <button class="btn fpsBtn" data-fps="15">15 fps</button>
+        <button class="btn fpsBtn on" data-fps="60">60 fps</button>
+        <button class="btn fpsBtn" data-fps="144">144 fps</button>
+      </span>
+    </div>
+    <canvas id="deltaCanvas" width="720" height="170" style="width:100%;max-width:720px"></canvas>
+    <p id="deltaResult" style="font-size:14px;color:var(--muted);margin-top:10px">蓝车：每帧固定移动 8px（错误写法）　橙车：每帧移动 480 × delta（正确写法）。选 60fps 时两者一样快——<b style="color:var(--warn)">切到 144 或 15 fps 再跑一次，见分晓。</b></p>
+  </div>
+</div>
+
+<div class="codeblock" data-lang="GDScript · 对应两种写法"><button class="copy-btn">复制</button><pre><code class="gd">func _process(delta: float) -&gt; void:
+	position.x += 8               # ❌ 错误：与帧率绑定（15fps 下只有 120px/s）
+	position.x += 480.0 * delta   # ✅ 正确：永远 480 像素/秒</code></pre></div>
+<div class="note term" data-t=""><b>delta</b> = 上一帧到现在经过的秒数。60fps 时 delta ≈ 0.0167。物理回调里的 delta 恒等于 1/60（物理节拍固定）；渲染回调里的 delta 随设备波动。delta 单位是<b>秒</b>，速度单位是<b>像素/秒</b>，相乘得到<b>像素</b>，单位自洽。</div>
+
+<h3>4.5 引用其他节点：$、get_node 与 %</h3>
+<p>脚本常常要操作别的节点（例如玩家脚本控制自己的 Sprite2D 子节点）。Godot 用<strong>路径</strong>来定位节点，就像文件路径：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd"># 下面四行完全等价（假设脚本在 Player 上，取它的子节点 Sprite2D）
+var spr = get_node("Sprite2D")
+var spr2 = $Sprite2D          # $ 是 get_node("...") 的糖
+var spr3 = $"Sprite2D"
+
+# 路径规则：用 / 分隔层级，.. 表示父节点（和文件系统一样）
+var hud = get_node("../../UI/ScoreLabel")  # 从 Player 向上两层再向下找
+var root_child = get_node("/root/Main/Player") # 以 / 开头 = 绝对路径，尽量避免</code></pre></div>
+
+<p><strong>场景唯一名称（% 前缀）</strong>是更稳健的写法：在场景 dock 里右键节点 → 「作为场景唯一名称访问」，之后任何脚本都能用 <code>%ScoreLabel</code> 直接拿到它，<em>无论它被移动到树的哪个角落</em>：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">%ScoreLabel.text = "得分 10"   # 不在乎层级深度，不怕重构挪位置</code></pre></div>
+<div class="note warn" data-t="">写死的长路径（<code>get_node("../../UI/HBox/ScoreLabel")</code>）是最脆弱的代码：任何人在编辑器里挪一下节点，游戏就报错。优先级建议：<b>%唯一名称 &gt; $子节点 &gt; 父/兄弟相对路径 &gt; 绝对路径</b>。</div>
+<div class="note web" data-t="">对照 Web：<code>$Sprite2D</code> ≈ <code>querySelector</code>；<code>%唯一名称</code> ≈ <code>getElementById</code>（在同文档内全局唯一定位，不怕结构重构）。</div>
+
+<h3>4.6 @export 与 @onready：把变量暴露给编辑器</h3>
+<p>两个最重要的注解（annotation，<code>@</code> 开头）：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">extends CharacterBody2D
+
+@export var speed := 320.0        # 暴露到检查器！同一个脚本，玩家敌人可配不同速度
+@export var jump_force := -600.0
+
+@onready var sprite: Sprite2D = $Sprite2D   # 声明“等到 _ready 时再取节点”
+
+func _ready() -&gt; void:
+	print(speed)   # 如果在编辑器里改过 speed，这里打印的是改后的值</code></pre></div>
+<ul>
+  <li><code>@export</code>：把变量显示在检查器里，<b>不写代码就能调参</b>。美术调数值、策划配数据全靠它。类似 Web 组件的 props。</li>
+  <li><code>@onready</code>：告诉引擎“这个赋值推迟到 <code>_ready</code> 时执行”。因为成员变量初始化发生在 <code>_ready</code> 之前，那时子节点可能还不存在，直接写 <code>var sprite = $Sprite2D</code> 会报错——<b>新手第二大坑</b>。</li>
+</ul>
+<div class="note tip" data-t="">判断口诀：访问子节点的变量一律加 <code>@onready</code>；需要调节的数值一律加 <code>@export</code>。这两条覆盖 90% 的注解使用场景。</div>
+
+<div class="exercise">
+<ol>
+  <li>给 3.6 节的 Player 场景附加脚本，用 <code>_physics_process</code> + <code>Input.get_axis("ui_left","ui_right")</code>（先用内置输入动作）让方块左右移动，速度用 <code>@export</code> 暴露出来，运行后调大调小试试手感。</li>
+  <li>故意把移动写成不乘 delta 的版本，然后用 <b>调试 → 自定义帧率</b>（调试菜单里把 FPS 限制改成 30/120）对比手感差异。</li>
+  <li>写一个 <code>_ready</code> 里访问子节点却忘了 <code>@onready</code> 的例子，看报错长什么样，学会认这个报错。</li>
+</ol>
+</div>
+
+<!-- ================= 第 5 章 ================= -->
+<h2 class="ch" id="ch5"><span class="ch-num">第 5 章</span>信号 Signal：节点之间的通信机制</h2>
+<p class="lead">节点树解决了“组合”，信号解决了“通信”。这是 Godot 中第二个必须吃透的核心机制——几乎所有“当……发生时，就……”的代码都用信号写。</p>
+
+<h3>5.1 为什么需要信号：先看错误示范</h3>
+<p>需求：玩家碰到敌人后，游戏结束。最容易想到的写法是在敌人脚本里直接伸手操作别的东西：</p>
+<div class="codeblock" data-lang="GDScript · 紧耦合（❌ 反面教材）"><button class="copy-btn">复制</button><pre><code class="gd"># enemy.gd —— 直接找 UI、直接改游戏状态
+func _on_body_entered(body):
+	body.hp -= 10
+	get_node("/root/Main/UI/ScoreLabel").text = "危险！"
+	get_node("/root/Main").game_over()  # 敌人凭什么知道 Main 怎么结束游戏？</code></pre></div>
+<p>问题在于<strong>耦合</strong>：敌人被迫知道“UI 长什么样、Main 有什么函数、树的结构是什么”。任何一处重构（挪个节点、改个函数名），敌人脚本就崩；敌人场景无法复用到另一个项目里。</p>
+<p><strong>信号（Signal）</strong>是 Godot 的解法——<strong>观察者模式</strong>的内建实现。对象只负责在“事情发生时”发出一个广播，<em>不关心谁在听、有几个听</em>；关心这个事件的代码主动<strong>连接（connect）</strong>到这个信号，事件发生时被自动调用：</p>
+<div class="codeblock" data-lang="GDScript · 解耦（✅ 正确姿势）"><button class="copy-btn">复制</button><pre><code class="gd"># enemy.gd —— 只广播，不指挥
+signal hit_player          # 声明一个自定义信号
+
+func _on_body_entered(body):
+	hit_player.emit()      # “撞到玩家了！”——谁关心谁处理
+
+# main.gd —— 由上级来编排接线
+func _ready():
+	enemy.hit_player.connect(_on_enemy_hit_player)
+
+func _on_enemy_hit_player():
+	score_label.text = "危险！"
+	game_over()            # 只有 Main 知道怎么结束游戏</code></pre></div>
+<div class="note term" data-t=""><b>信号（Signal）</b>：对象对外广播的事件通知。<b>发射（emit）</b>：把信号喊出去。<b>连接（connect）</b>：登记“该信号发生时调用我的某个函数”。被调用的那个函数常被称为<b>槽/回调（slot / handler）</b>。约定俗成的命名：<code>_on_发出者_信号名</code>。</div>
+<div class="note web" data-t="">对照 Web：<code>signal hit_player</code> ≈ 自定义 Event；<code>hit_player.emit()</code> ≈ <code>dispatchEvent</code>；<code>.connect(fn)</code> ≈ <code>addEventListener("hit_player", fn)</code>。区别：Godot 信号是<b>类型化的成员</b>（在节点 dock 里可见、可编辑器连线），且发射是<b>同步的</b>——emit 后立刻依次执行所有连接的函数，类似直接调用而非进事件循环。</div>
+
+<h3>5.2 信号流动演示</h3>
+<p>下面把 5.1 的接线画出来。点击按钮观察：信号如何从发出者沿“线”传播到接收者（真实编辑器里连好线后，也会画这样的连线）：</p>
+
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>交互演示 5-1</b><span>信号流：emit 的传播路径与回调链</span></div>
+  <div class="demo-body">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:10px;align-items:center">
+      <button class="btn primary" id="sigBtn">🖱 点击（发射 Button.pressed）</button>
+      <label style="font-size:13.5px;color:var(--muted);display:flex;gap:6px;align-items:center;cursor:pointer">
+        <input type="checkbox" id="sigDisconnect"> 断开 score_changed 的连接
+      </label>
+      <span id="sigStatus" style="font-size:13px;color:var(--accent2)">—— 待发射 ——</span>
+    </div>
+    <svg id="sigSvg" viewBox="0 0 680 270" width="100%" style="max-width:680px;background:#10131a;border-radius:8px">
+      <g id="sigPlayerBox">
+        <rect x="40" y="40" width="220" height="86" rx="10" fill="#20242e" stroke="#414c60" stroke-width="1.5"/>
+        <text x="56" y="66" fill="#eef2f7" font-size="14" font-weight="bold">Player</text>
+        <text x="56" y="88" fill="#8b94a3" font-size="12">func _on_button_pressed():</text>
+        <text x="56" y="106" fill="#8b94a3" font-size="12">  score_changed.emit(1)</text>
+      </g>
+      <g id="sigButtonBox">
+        <rect x="40" y="180" width="220" height="70" rx="10" fill="#20242e" stroke="#e35db4" stroke-width="1.5"/>
+        <text x="56" y="206" fill="#eef2f7" font-size="14" font-weight="bold">Button（UI 控件）</text>
+        <text x="56" y="228" fill="#8b94a3" font-size="12">信号：pressed</text>
+      </g>
+      <g id="sigHudBox">
+        <rect x="430" y="40" width="210" height="86" rx="10" fill="#20242e" stroke="#414c60" stroke-width="1.5"/>
+        <text x="446" y="66" fill="#eef2f7" font-size="14" font-weight="bold">HUD → Label</text>
+        <text x="446" y="88" fill="#8b94a3" font-size="12">func _on_score_changed(v):</text>
+        <text x="446" y="112" fill="#66b1ff" font-size="17" font-weight="bold">得分: <tspan id="sigScore">0</tspan></text>
+      </g>
+      <path d="M 150 180 L 150 126" stroke="#e35db4" stroke-width="2" fill="none" marker-end="url(#arrPink)"/>
+      <text x="160" y="160" fill="#e35db4" font-size="12">① pressed</text>
+      <path d="M 260 83 L 430 83" stroke="#478cbf" stroke-width="2" fill="none" marker-end="url(#arrBlue)"/>
+      <text x="290" y="74" fill="#478cbf" font-size="12">② score_changed(1)</text>
+      <defs>
+        <marker id="arrPink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#e35db4"/></marker>
+        <marker id="arrBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#478cbf"/></marker>
+      </defs>
+      <circle id="sigDot" r="7" fill="#fff" opacity="0"/>
+    </svg>
+    <p style="font-size:14px;color:var(--muted);margin-top:10px">发射是<b>同步</b>的：①② 会在同一帧内一口气执行完。勾选“断开连接”再点击——信号照样发射（Button 不报错），只是没人接收：<b>发出者彻底不知道、也不关心接收者的存在</b>，这正是解耦的意义。</p>
+  </div>
+</div>
+
+<h3>5.3 三种连接方式</h3>
+<div class="tabs">
+  <div class="tab-btns">
+    <button class="on" data-tab="t51">① 编辑器连线</button>
+    <button data-tab="t52">② 代码 connect()</button>
+    <button data-tab="t53">③ 自定义信号</button>
+  </div>
+  <div class="tab-panes">
+    <div class="tab-pane on" id="t51">
+      <p>适合“这个节点的信号由当前场景处理”的简单情况：</p>
+      <ol>
+        <li>在场景 dock 中<b>选中发出者</b>（如 Button）。</li>
+        <li>右侧 dock 切到「<b>节点</b>」页（检查器旁边），列出它所有可用信号。</li>
+        <li><b>双击</b> <code>pressed</code> → 弹窗里选择接收者节点（如 Main）→ 指定/创建接收函数 → 连接。</li>
+        <li>场景树相应节点上会出现 <span style="color:#66b1ff">🔗</span> 图标表示已连线；连线信息实际保存在 <code>.tscn</code> 文件的 <code>[connection]</code> 小节里（第 7 章解剖文件时你会亲眼看到）。</li>
+      </ol>
+      <div class="codeblock" data-lang="生成的接收函数（自动建好在 Main.gd 里）"><button class="copy-btn">复制</button><pre><code class="gd">func _on_start_button_pressed() -&gt; void:
+	print("开始按钮被点击")</code></pre></div>
+    </div>
+    <div class="tab-pane" id="t52">
+      <p>适合运行时动态创建的对象（比如第 8 章逐个生成的敌人），或想集中管理所有接线的情况：</p>
+      <div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">func _ready() -&gt; void:
+	$StartButton.pressed.connect(_on_start_button_pressed)
+	$SpawnTimer.timeout.connect(_on_spawn_timer_timeout)
+
+	# 一次性连接：触发一次后自动断开（不用自己 disconnect）
+	enemy.hit_player.connect(_on_hit, CONNECT_ONE_SHOT)
+
+	# 额外传参：bind 追加在信号参数之后
+	enemy.hit_player.connect(_on_hit.bind("普通敌人"))
+	# 回调签名变成: func _on_hit(extra_name: String)</code></pre></div>
+    </div>
+    <div class="tab-pane" id="t53">
+      <p>自己的类也可以发信号。声明时写参数名（相当于文档），emit 时传实参：</p>
+      <div class="codeblock" data-lang="GDScript · player.gd"><button class="copy-btn">复制</button><pre><code class="gd">extends CharacterBody2D
+
+signal hp_changed(new_hp: int)          # 带参数的信号
+signal died
+
+@export var max_hp := 3
+var hp := max_hp
+
+func take_damage(amount: int) -&gt; void:
+	hp -= amount
+	hp_changed.emit(hp)                 # 广播新血量
+	if hp &lt;= 0:
+		died.emit()                     # 广播死亡</code></pre></div>
+      <div class="codeblock" data-lang="GDScript · 其他节点订阅"><button class="copy-btn">复制</button><pre><code class="gd"># main.gd
+func _ready() -&gt; void:
+	$Player.hp_changed.connect(_on_player_hp_changed)
+	$Player.died.connect(_on_player_died)
+
+func _on_player_hp_changed(new_hp: int) -&gt; void:
+	%HudBar.value = new_hp    # 血条 UI 只在这里被更新</code></pre></div>
+    </div>
+  </div>
+</div>
+
+<h3>5.4 值得认识的内置信号</h3>
+<table class="tbl">
+  <tr><th>信号</th><th>发出者</th><th>触发条件</th></tr>
+  <tr><td><code>pressed</code></td><td>Button / TextureButton…</td><td>被点击</td></tr>
+  <tr><td><code>timeout</code></td><td>Timer</td><td>计时结束（配合 <code>autostart</code>/<code>one_shot</code> 属性）</td></tr>
+  <tr><td><code>body_entered(body)</code></td><td>Area2D 家族</td><td>一个物理体进入它的范围（第 9 章详解）</td></tr>
+  <tr><td><code>animation_finished</code></td><td>AnimationPlayer</td><td>动画播完</td></tr>
+  <tr><td><code>finished</code></td><td>AudioStreamPlayer</td><td>音频播完</td></tr>
+  <tr><td><code>text_changed(new_text)</code></td><td>LineEdit</td><td>输入框内容变化</td></tr>
+</table>
+<div class="note tip" data-t="">查一个节点有什么信号：选中节点 → 「节点」dock；或在脚本里 <kbd>Ctrl+点击</kbd> 类名跳到官方文档。信号的完整清单都在每个类的文档页里。</div>
+<div class="note warn" data-t="">三个高频坑：① 接收函数名拼错——连接时 Godot 会校验函数是否存在（编辑器连线直接不给选，代码连接在运行时报错）；② 对象释放后不要 retain 它的连接——节点被 free 时其连接会自动断开，一般无需手动处理，但存了节点引用的对象要小心悬空引用；③ 信号回调是同步的——回调里如果修改场景树（add/free），在 <code>_physics_process</code> 的连锁里可能触发“父节点正在迭代”类错误，必要时用 <code>call_deferred()</code> 推迟到帧末执行。</div>
+
+<div class="exercise">
+<ol>
+  <li>不写一行代码：搭一个 Button + Label，用编辑器连线让每次点击把 Label 文字换成“你点了 N 次”（提示：连线到 Main，在 Main 里维护计数）。</li>
+  <li>给演示 5-1 的断开功能做代码版：<code>hud</code> 随时可以 <code>player.score_changed.disconnect(fn)</code>，写个小按钮切换连接/断开。</li>
+  <li>思考题：为什么“敌人更新血条”是坏设计，而“敌人 emit、Main 决定更新血条”是好设计？用“如果这个游戏要加一个‘双人模式’”来推演一下。</li>
+</ol>
+</div>
+<!-- ================= 第 6 章 ================= -->
+<h2 class="ch" id="ch6"><span class="ch-num">第 6 章</span>实例化：运行时创造与销毁对象</h2>
+<p class="lead">编辑器里摆放的场景是“出厂预装”，而真正的游戏需要在运行时动态生成子弹、敌人、特效。本章讲清 Godot 的对象生命周期闭环：生成 → 挂树 → 运行 → 销毁。</p>
+
+<h3>6.1 场景文件 = 类，实例 = 对象</h3>
+<p>第 3 章说过，<code>enemy.tscn</code> 是一个“可复用的超级节点”。从编程语言的角度重新理解一遍：<strong>场景文件 ≈ 类的定义，场景实例 ≈ new 出来的对象</strong>。关卡里摆的每个敌人，都是 <code>enemy.tscn</code> 这个“类”的一个实例，各自有独立的位置、独立的血量。</p>
+<p>运行时生成一个敌人的标准三步：</p>
+<div class="codeblock" data-lang="GDScript · 实例化标准三步"><button class="copy-btn">复制</button><pre><code class="gd">const ENEMY_SCENE := preload("res://scenes/enemy.tscn")  # 第 1 步：加载场景资源
+
+func spawn_enemy() -&gt; void:
+	var enemy := ENEMY_SCENE.instantiate()  # 第 2 步：实例化（此刻还没进场景树）
+	enemy.position = Vector2(300, -50)      #    可以在挂树前先设置属性
+	add_child(enemy)                        # 第 3 步：挂到场景树上 → _ready 被触发，开始运作</code></pre></div>
+<ul>
+  <li><strong>preload</strong>：编译期加载，返回 <code>PackedScene</code> 资源，文件不存在会直接报错。需要复用多次的东西用 preload（敌人、子弹、特效）。常量声明用 <code>const X := preload(...)</code>。</li>
+  <li><strong>load</strong>：运行时按需加载，路径可以是变量拼出来的字符串。动态决定加载什么时用 load。</li>
+  <li><code>instantiate()</code> 只是“在内存里造出这坨节点”，<strong>必须 add_child 挂到树上才算加入游戏世界</strong>——挂上去的那一刻 <code>_enter_tree</code> / <code>_ready</code> 才会被调用。</li>
+</ul>
+<div class="note web" data-t="">对照前端：场景文件 ≈ <code>&lt;template&gt;</code> 或组件定义；<code>instantiate()</code> ≈ <code>cloneNode(true)</code> / 调用组件函数；<code>add_child()</code> ≈ <code>appendChild</code>。<code>preload</code> ≈ 静态 <code>import</code>，<code>load</code> ≈ 动态 <code>import()</code>。</div>
+
+<h3>6.2 完整的生成器示例</h3>
+<p>下面这个“每秒在随机 x 位置生成一个敌人”的生成器，就是第 8 章实战项目的雏形：</p>
+<div class="codeblock" data-lang="GDScript · spawner.gd（挂在 Main 上）"><button class="copy-btn">复制</button><pre><code class="gd">extends Node2D
+
+const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
+
+@export var spawn_interval := 1.0
+
+func _ready() -&gt; void:
+	var timer := Timer.new()          # Timer 也可以纯代码创建
+	timer.wait_time = spawn_interval
+	timer.autostart = true
+	timer.timeout.connect(_on_timer_timeout)
+	add_child(timer)                  # 挂上树，计时开始
+
+func _on_timer_timeout() -&gt; void:
+	var enemy := ENEMY_SCENE.instantiate()
+	enemy.position = Vector2(randf_range(40.0, 680.0), -40.0)
+	enemy.hit_player.connect(_on_enemy_hit_player)  # 逐个接线（第 5 章）
+	add_child(enemy)</code></pre></div>
+<p>注意代码创建节点也是同样三步：<code>new()</code>（或 <code>Scene.new()</code>）→ 配置属性 → <code>add_child()</code>。编辑器里摆的和代码里生成的，本质完全一样。</p>
+
+<h3>6.3 销毁节点：queue_free 与 free</h3>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">queue_free()          # ✅ 推荐：在「当前帧末」安全删除（含所有子节点）
+free()                # ⚠️ 立即删除——在信号回调/物理回调里用它可能崩
+
+# 典型场景：敌人飞出屏幕后自毁
+func _physics_process(delta: float) -&gt; void:
+	position.y += fall_speed * delta
+	if position.y &gt; 520.0:
+		queue_free()   # 留意：函数执行完才会真正删除，不必担心之后还有代码</code></pre></div>
+<div class="note warn" data-t="">在 Area2D 的 <code>body_entered</code> 等物理信号回调里直接 <code>free()</code> 另一个节点，可能触发“正被物理引擎使用”的报错。统一用 <code>queue_free()</code>，或在确实需要立即移除时用 <code>call_deferred("free")</code> 把删除推迟到帧末。</div>
+<p>删除之后，任何指向它的变量都成了<strong>悬空引用</strong>，再用会报错。判断一个节点是否还活着：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">if is_instance_valid(enemy):
+	enemy.position.x += 10   # 先确认没死再操作</code></pre></div>
+
+<h3>6.4 移除但保留：换父节点与脱离场景树</h3>
+<p>有些场景不是“删除”而是“搬家”——把玩家从大厅场景移到战斗场景、把武器从背包节点移到手上节点：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">remove_child(item)          # 先从当前父节点摘下（节点还在内存，不销毁）
+new_parent.add_child(item)  # 再挂到新父节点——局部坐标语义随之改变！</code></pre></div>
+<p>回顾演示 3-1 的结论：换父节点后，<code>position</code> 的参照系（新父节点）变了，节点可能“瞬移”。搬家后如果要在两个父节点之间保持全局位置不变，可用 <code>global_position</code> 重新赋值一次。</p>
+
+<div class="exercise">
+<ol>
+  <li>把 6.2 的生成器跑起来（enemy.tscn 可以先用一个 ColorRect 顶替），让敌人每帧下移、出屏自毁，并在被删除前 <code>print("敌人 %s 退役了" % name)</code>。</li>
+  <li>故意在 <code>_on_timer_timeout</code> 里连续两次 <code>add_child(enemy)</code>（同一个实例），观察报错并理解为什么。</li>
+</ol>
+</div>
+
+<!-- ================= 第 7 章 ================= -->
+<h2 class="ch" id="ch7"><span class="ch-num">第 7 章</span>工程结构：项目里每一个文件是什么</h2>
+<p class="lead">游戏能跑只是及格线，看懂工程才算真正“接手”一个 Godot 项目。本章把项目文件夹逐个文件讲透：哪些是你的、哪些是引擎的、哪些永远不该手动碰。</p>
+
+<h3>7.1 项目 = 一个以 project.godot 为锚的文件夹</h3>
+<p>Godot 的项目没有任何隐藏注册表或全局安装步骤：<strong>一个项目就是一个普通文件夹</strong>，里面必须有一个 <code>project.godot</code> 文件——项目管理器靠扫描这个文件识别项目（这也是为什么项目之间互不污染，拷走文件夹=拷走整个项目）。编辑器里看到的所有路径，都以这个文件夹为根，记作 <code>res://</code>。</p>
+<div class="note term" data-t=""><b>res://</b>（resource 虚拟路径）：项目根目录的别名。无论项目在磁盘哪个位置、导出后打包成什么形态，<code>res://scenes/player.tscn</code> 永远指向“项目根下 scenes 文件夹里的 player.tscn”。<b>永远用 res:// 而不是绝对磁盘路径</b>，否则项目换台电脑就散架。</div>
+
+<h3>7.2 一张地图看懂全部文件</h3>
+<p>下面是第 8 章实战项目的完整结构，也是推荐的通用布局（★ 是你自己创建和维护的，◇ 是 Godot 自动生成和维护的）：</p>
+<div class="tree">
+<ul>
+  <li><span class="dir">Dodge/</span>　<span class="cm">← 项目根文件夹（= res://）</span>
+    <ul>
+      <li><span class="file">project.godot</span>　<span class="cm">◇ 项目唯一“身份证”：名字、主场景、窗口尺寸、输入映射、Autoload 全在里面（7.4 逐行解剖）</span></li>
+      <li><span class="file">icon.svg</span>　<span class="cm">★ 默认图标，可换成你的游戏 logo（导出时用作窗口图标）</span></li>
+      <li><span class="dir">.godot/</span>　<span class="cm">◇ 引擎缓存目录（导入产物、编译缓存）——<b>永远不要手动改、不要提交 git</b></span></li>
+      <li><span class="dir">scenes/</span>　<span class="cm">★ 所有场景（.tscn）</span>
+        <ul>
+          <li><span class="file">main.tscn</span>　<span class="cm">主场景（游戏入口）</span></li>
+          <li><span class="file">player.tscn</span></li>
+          <li><span class="file">enemy.tscn</span></li>
+        </ul>
+      </li>
+      <li><span class="dir">scripts/</span>　<span class="cm">★ 所有脚本（.gd），与场景多对多：一个脚本可挂多个节点</span>
+        <ul>
+          <li><span class="file">player.gd</span> / <span class="file">enemy.gd</span> / <span class="file">main.gd</span> / <span class="file">game_state.gd</span>　<span class="cm">（game_state 是全局单例，见 7.6）</span></li>
+        </ul>
+      </li>
+      <li><span class="dir">assets/</span>　<span class="cm">★ 美术与音频素材，按类型分子文件夹</span>
+        <ul>
+          <li><span class="dir">sprites/</span>　<span class="cm">player.png 等。旁边会生成对应的 player.png.import 元数据（◇）</span></li>
+          <li><span class="dir">audio/</span>　<span class="cm">bgm.ogg、hit.wav</span></li>
+          <li><span class="dir">fonts/</span>　<span class="cm">游戏中文字体（默认字体不含汉字，需要自备）</span></li>
+        </ul>
+      </li>
+      <li><span class="dir">ui/</span>　<span class="cm">★ UI 专用场景与主题（hud.tscn、theme.tres）</span></li>
+      <li><span class="file">.gitignore</span>　<span class="cm">★ 用 git 时必备：至少写一行 <code>.godot/</code></span></li>
+    </ul>
+  </li>
+</ul>
+</div>
+
+<div class="note warn" data-t=""><b>两条铁律</b>：① <code>.godot/</code> 是缓存，删了没关系（引擎会重新生成），改了会出诡异问题——遇到“索引报错/资源丢失”类怪病，先关引擎、删 <code>.godot/</code>、重新打开，能治八成怪病。② 移动/重命名文件请<b>在编辑器内部的文件系统 dock 里做</b>（右键 → 重命名/移动），而不是在 Windows 资源管理器里——编辑器会同步更新所有引用该文件的场景和脚本，外部改动则会造成引用断裂。</div>
+
+<h3>7.3 导入系统：为什么 PNG 旁边多了个 .import</h3>
+<p>你放进项目的 PNG/OGG/WAV 并不是引擎直接使用的原始文件。Godot 有一个<strong>导入（Import）系统</strong>：资源放入项目时被“翻译”成引擎专用格式（例如 PNG → 压缩纹理），产物放进 <code>.godot/imported/</code>，而翻译规则保存在资源旁边的 <code>xxx.png.import</code> 文本文件里。选中一个图片，检查器上半部分会显示导入设置（缩放、过滤、压缩方式），改动即写入 <code>.import</code> 文件。</p>
+<ul>
+  <li>连带影响 ①：<code>.import</code> 文件要提交 git（它属于“你的配置”）。</li>
+  <li>连带影响 ②：字体、音频同理都有自己的导入选项；OGG 用于长音乐、WAV 用于短音效是默认推荐。</li>
+  <li>连带影响 ③：Godot 4.4+ 会给每个 .gd/.tscn 生成 <code>.uid</code> 或内嵌 UID（形如 <code>uid://c8x3…</code>），这是资源的<b>稳定身份证</b>——文件改名挪位置后引用不丢，就靠它。同样要提交 git。</li>
+</ul>
+<div class="note web" data-t="">对照 Web：res:// ≈ 打包工具里的静态资源根；导入系统 ≈ webpack/vite 的资产管线——你写的源文件进项目，引擎负责产出“能被运行时高效读取”的中间产物，并生成 source map 式的元数据。</div>
+
+<h3>7.4 逐行解剖 project.godot</h3>
+<p><code>project.godot</code> 是 INI 风格的纯文本。你可以在编辑器里通过「项目 → 项目设置」图形界面改它（推荐），也可以直接用文本编辑器改。读懂它 = 读懂项目的一切开关：</p>
+<div class="codeblock" data-lang="project.godot · 逐行注释版"><button class="copy-btn">复制</button><pre><code class="gd">; 引擎配置文件；本项目对应 Godot 4.x（config_version=5 是 4 系的版本号）
+config_version=5
+
+[application]
+config/name="Dodge"                        # 项目名（窗口标题、导出名）
+run/main_scene="res://scenes/main.tscn"    # 按 F5 启动的场景 ← 第 3 章讲过
+config/features=PackedStringArray("4.5")   # 创建项目时的引擎版本标记
+config/icon="res://icon.svg"
+
+[display]
+window/size/viewport_width=720             # 游戏逻辑分辨率（像素）
+window/size/viewport_height=420
+window/stretch/mode="canvas_items"        # 窗口被拉伸时如何缩放画面
+
+[input]                                    # 输入映射（7.7 详解）
+move_left={
+"deadzone": 0.2,
+"events": [Object(InputEventKey, ... key 为 A 和 ←箭头 ...)]
+}
+
+[autoload]
+GameState="*res://scripts/game_state.gd"   # 全局单例（7.6 详解）；* 号表示随游戏启动
+
+[rendering]
+renderer/rendering_method="forward_plus"  # 渲染器：forward_plus / mobile / gl_compatibility</code></pre></div>
+<div class="note tip" data-t="">渲染器怎么选：桌面 3D 用默认 forward_plus；以 2D 为主或追求兼容旧设备/网页导出，选 <b>Compatibility（OpenGL）</b>。2D 项目两者性能都绰绰有余，本教程的项目用默认即可。</div>
+
+<h3>7.5 逐行解剖一个 .tscn 场景文件</h3>
+<p><code>.tscn</code> 是纯文本。打开它不再神秘——你完全有能力手写或手改它：</p>
+<div class="codeblock" data-lang="player.tscn · 逐行注释版"><button class="copy-btn">复制</button><pre><code class="gd">[gd_scene load_steps=4 format=3 uid="uid://c8x3k9…"]
+; ↑ 场景头：format=3 是 Godot 4 格式；load_steps=资源总数+1
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1_abcd"]
+; ↑ 外部资源引用：本场景引用了哪些文件（脚本、贴图、其他场景）
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_1"]
+size = Vector2(28, 28)
+; ↑ 子资源：内嵌在本场景里的资源对象（碰撞形状、材质等）
+
+[node name="Player" type="CharacterBody2D"]
+script = ExtResource("1_abcd")
+; ↑ 根节点：type 是节点类，script 指到上面的外部资源
+
+[node name="ColorRect" type="ColorRect" parent="."]
+offset_right = 28.0
+offset_bottom = 28.0
+color = Color(0.278, 0.549, 0.749, 1)
+; ↑ 子节点：parent="." 表示挂在根节点下；Control 类节点用 offset 定位
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_1")
+
+[connection signal="hp_changed" from="." to="." method="_on_hp_changed"]
+; ↑ 编辑器里连的信号线：发出者 from、接收者 to、回调 method（第 5 章方式①）</code></pre></div>
+<p>看到 <code>[node … type="…"]</code> 就明白第 3 章说的“场景是一棵节点树的存档”是什么意思了；看到 <code>[connection]</code> 就明白编辑器连线的存储位置。如果实例化了其他场景，会出现 <code>instance=ExtResource(...)</code> 字样——那就是第 6 章的“场景嵌套”。</p>
+
+<h3>7.6 Autoload：全局单例（跨场景的数据该放哪）</h3>
+<p>问题：分数、音量设置、最高纪录这类数据要<b>活过整个游戏生命周期</b>，但场景会切换（切场景时整个旧场景树被销毁，数据就没了）。</p>
+<p>Godot 的方案是 <strong>Autoload（自动加载/全局单例）</strong>：把某个场景或脚本注册到 <code>[autoload]</code>，引擎启动时会自动创建一个实例挂在树的最顶层（<code>/root/</code> 下），<b>永远不被销毁</b>，并且可以用名字直接访问：</p>
+<div class="codeblock" data-lang="GDScript · scripts/game_state.gd（无需 extends 之外的头）"><button class="copy-btn">复制</button><pre><code class="gd">extends Node   # Autoload 脚本要继承 Node
+
+signal score_changed(new_score: int)
+
+var score := 0
+var high_score := 0
+
+func add_score(points: int) -&gt; void:
+	score += points
+	if score &gt; high_score:
+		high_score = score
+	score_changed.emit(score)</code></pre></div>
+<div class="codeblock" data-lang="GDScript · 任何场景里的任何脚本"><button class="copy-btn">复制</button><pre><code class="gd">GameState.add_score(10)     # 直接用注册名访问，不用 get_node、不用 preload
+print(GameState.high_score)</code></pre></div>
+<p>注册方法：项目设置 → 全局（Globals）→ 自动加载（Autoload）→ 添加 <code>game_state.gd</code>，路径写成 <code>*res://scripts/game_state.gd</code>（* 表示启用）。典型用途：分数与存档、场景切换管理器（<code>get_tree().change_scene_to_file(...)</code>）、全局音乐播放器。</p>
+<div class="note warn" data-t="">Autoload 是全局变量——方便但危险。滥用它会回到“万物皆全局”的紧耦合老路（第 5 章刚批判过）。原则：<b>生命周期横跨多个场景的少量“全局状态”才进 Autoload</b>；只在单个场景内有意义的东西（这关的敌人数量），留给该场景自己管。</div>
+<div class="note web" data-t="">对照 Web：Autoload ≈ 挂在 window 上的全局 store / Redux store / SPA 里独立于页面路由的全局状态管理。场景切换 ≈ 路由跳转（旧页面组件销毁，store 存活）。</div>
+
+<h3>7.7 Input Map：把按键翻译成“动作”</h3>
+<p>不要在代码里写死 <code>Key.KEY_A</code>——那样“支持手柄”就要重构代码。Godot 的做法是先定义<strong>动作（Action）</strong>，再把物理按键/手柄摇杆绑定到动作上；代码只问“这个动作有没有被按下”：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">Input.is_action_pressed("move_left")     # 持续按住（用于移动）
+Input.is_action_just_pressed("jump")     # 这一帧刚按下（用于跳/开火）
+Input.is_action_just_released("jump")    # 这一帧刚松开（用于跳跃变高）
+
+# 双轴一次取值：左手键返回 -1，右手键返回 +1，没按返回 0
+var axis := Input.get_axis("move_left", "move_right")
+velocity = Vector2(axis * speed, 0)</code></pre></div>
+<p>定义动作：项目设置 → 输入映射（Input Map）→ 添加动作 <code>move_left</code> → 点 ➕ 添加键位（如 A 和 ←）。第 8 章会实际操作一遍。好处立现：换机器、上手机、接手柄，都只是改映射，代码零改动。</p>
+
+<h3>7.8 用 git 管理项目的姿势</h3>
+<div class="codeblock" data-lang=".gitignore（Godot 官方模板的核心两行）"><button class="copy-btn">复制</button><pre><code class="gd">.godot/
+/android/   # 仅做安卓构建时才有</code></pre></div>
+<ul>
+  <li><b>提交</b>：project.godot、所有 .tscn/.gd/.tres、所有素材及它们的 .import、.uid 文件。</li>
+  <li><b>不提交</b>：<code>.godot/</code>（每人本机缓存，内容随机器不同）。</li>
+  <li>.tscn/.gd/.tres 都是文本格式，合并冲突肉眼可读；PNG/OGG 等二进制文件无法合并——团队协作约定“素材文件同一时间只由一人修改”。</li>
+</ul>
+
+<div class="exercise">
+<ol>
+  <li>打开你第 3 章建的项目，找到 <code>project.godot</code> 与 <code>player.tscn</code>，用 VS Code 打开对照 7.4/7.5 逐行确认——再在编辑器里把 Player 的 position 改到 (100, 0) 并保存，回 VS Code 看 <code>position</code> 行如何变化。从此你掌握了“场景存档”的真相。</li>
+  <li>给项目注册一个 <code>GameState</code> Autoload，在 Player 的 <code>_ready</code> 里打印 <code>GameState</code> 确认能直接访问。</li>
+  <li>给项目定义 <code>move_left</code>/<code>move_right</code> 动作（绑 A/D 和方向键），把练习 4-1 的输入从 <code>ui_left</code> 换成自定义动作。</li>
+</ol>
+</div>
+<style>
+details.collapsible{border:1px solid var(--border2);border-radius:var(--radius);background:var(--panel);margin:16px 0;overflow:hidden}
+details.collapsible summary{cursor:pointer;padding:11px 16px;font-weight:600;color:var(--text);list-style:none;font-size:14.8px;user-select:none}
+details.collapsible summary::before{content:"📂 展开 · ";color:var(--accent2);font-size:13px}
+details.collapsible summary::-webkit-details-marker{display:none}
+details.collapsible[open] summary{border-bottom:1px dashed var(--border2)}
+</style>
+
+<!-- ================= 第 8 章 ================= -->
+<h2 class="ch" id="ch8"><span class="ch-num">第 8 章</span>实战：从零做出「躲避方块」完整游戏</h2>
+<p class="lead">前七章的所有知识在这一章全部落地：项目结构（第 7 章）、节点组合（第 3 章）、脚本与生命周期（第 4 章）、信号（第 5 章）、实例化（第 6 章）。先试玩一下最终成品，再开始做。</p>
+
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>试玩区</b><span>本章成品 · 用 ←/→ 或 A/D 移动，躲开下落的方块，每躲过一个 +1 分（手机可拖动）</span></div>
+  <div class="demo-body">
+    <div class="game-wrap">
+      <div class="game-hud"><span>得分：<b id="gameScore">0</b></span><span>操作：← → / A D　重开：点击按钮</span></div>
+      <canvas id="gameCanvas" width="720" height="420" style="width:100%;max-width:720px"></canvas>
+      <div id="gameOver">
+        <h4>游戏结束</h4>
+        <p>本局得分：<b id="goScore">0</b></p>
+        <button class="btn primary" id="goRestart">再来一局</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h3>8.0 游戏设计（一分钟）</h3>
+<ul>
+  <li><strong>玩法</strong>：玩家在屏幕底部左右移动；方块从顶部随机位置不断下落；碰到方块游戏结束；每有一个方块安全落地（离开屏幕）得 1 分。</li>
+  <li><strong>难度</strong>：随分数升高，方块生成越来越密、下落越来越快。</li>
+  <li><strong>界面</strong>：左上角得分；结束时弹出面板显示成绩和“再来一局”。</li>
+</ul>
+<p>对应的场景拆解（先画蓝图，再动手——好习惯）：</p>
+<div class="tree">
+<ul>
+  <li><span class="dir">scenes/</span>
+    <ul>
+      <li><span class="file">player.tscn</span>　<span class="cm">玩家：一个 2D 物理角色</span>
+        <ul>
+          <li><span class="nd"><span class="nd-dot cphys"></span>Player</span><span class="nd-type">CharacterBody2D（根）</span>
+            <ul>
+              <li><span class="nd"><span class="nd-dot cctrl"></span>ColorRect</span><span class="nd-type">28×28 蓝色方块外观</span></li>
+              <li><span class="nd"><span class="nd-dot cphys"></span>CollisionShape2D</span><span class="nd-type">RectangleShape2D 28×28</span></li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+      <li><span class="file">enemy.tscn</span>　<span class="cm">敌人：一个会下落的“传感器”</span>
+        <ul>
+          <li><span class="nd"><span class="nd-dot cphys"></span>Enemy</span><span class="nd-type">Area2D（根）</span>
+            <ul>
+              <li><span class="nd"><span class="nd-dot cctrl"></span>ColorRect</span><span class="nd-type">26×26 橙色方块外观</span></li>
+              <li><span class="nd"><span class="nd-dot cphys"></span>CollisionShape2D</span><span class="nd-type">RectangleShape2D 26×26</span></li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+      <li><span class="file">main.tscn</span>　<span class="cm">主场景：编排一切</span>
+        <ul>
+          <li><span class="nd"><span class="nd-dot c2d"></span>Main</span><span class="nd-type">Node2D（根）</span>
+            <ul>
+              <li><span class="nd"><span class="nd-dot cphys"></span>Player</span><span class="nd-type">player.tscn 的实例</span></li>
+              <li><span class="nd"><span class="nd-dot"></span>SpawnTimer</span><span class="nd-type">Timer，控制生成节奏</span></li>
+              <li><span class="nd"><span class="nd-dot cctrl"></span>UI</span><span class="nd-type">CanvasLayer（界面画在独立层）</span>
+                <ul>
+                  <li><span class="nd"><span class="nd-dot cctrl"></span>ScoreLabel</span><span class="nd-type">Label 左上角</span></li>
+                  <li><span class="nd"><span class="nd-dot cctrl"></span>GameOverPanel</span><span class="nd-type">PanelContainer 默认隐藏</span>
+                    <ul>
+                      <li><span class="nd"><span class="nd-dot cctrl"></span>Content</span><span class="nd-type">VBoxContainer</span>
+                        <ul>
+                          <li><span class="nd"><span class="nd-dot cctrl"></span>TitleLabel</span><span class="nd-type">Label「游戏结束」</span></li>
+                          <li><span class="nd"><span class="nd-dot cctrl"></span>ScoreFinal</span><span class="nd-type">Label 本局得分</span></li>
+                          <li><span class="nd"><span class="nd-dot cctrl"></span>RestartButton</span><span class="nd-type">Button「再来一局」</span></li>
+                        </ul>
+                      </li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </li>
+    </ul>
+  </li>
+</ul>
+</div>
+
+<div class="step">
+<span class="step-tag">STEP 1 · 新建项目与目录</span>
+<p>项目管理器 → 新建 → 名称 <code>Dodge</code> → 渲染器保持默认 → 创建。进入编辑器后，在文件系统 dock 里右键 <code>res://</code> → 新建文件夹，建出：<code>scenes/</code>、<code>scripts/</code>、<code>assets/</code>。然后在 项目 → 项目设置 → 显示 → 窗口 → 尺寸，把视口宽高改为 <code>720 × 420</code>（本教程示例分辨率，与试玩区一致）。</p>
+<p>再顺手设置项目名下的 <b>显示 → 窗口 → 拉伸（Stretch）→ 模式 = canvas_items</b>、纵横比 = keep，这样窗口大小变化时游戏画面按比例缩放（做成什么分辨率都能全屏跑）。</p>
+</div>
+
+<div class="step">
+<span class="step-tag">STEP 2 · 定义输入动作</span>
+<p>项目设置 → <b>输入映射（Input Map）</b>页签 → 顶部输入框输入 <code>move_left</code> → 点「添加」。选中它 → 点 ➕ → 弹窗里手动按下键盘的 <kbd>A</kbd> 确认（下拉框把“仅文本”切换成“物理键位”更好）。再添加一次，绑 <kbd>←</kbd>。同理创建 <code>move_right</code> 绑 <kbd>D</kbd> 和 <kbd>→</kbd>。</p>
+<div class="note tip" data-t="">如果此刻 F5 会弹窗要求选主场景——正常，我们还没有主场景，点取消即可，STEP 6 做完再运行。</div>
+</div>
+
+<div class="step">
+<span class="step-tag">STEP 3 · 玩家场景 player.tscn</span>
+<p>按 3.6 节的操作搭出：</p>
+<div class="tree"><ul>
+  <li><span class="nd"><span class="nd-dot cphys"></span>Player</span><span class="nd-type">CharacterBody2D</span>
+    <ul>
+      <li><span class="nd"><span class="nd-dot cctrl"></span>ColorRect</span><span class="nd-type">size 28×28，color 选蓝色</span></li>
+      <li><span class="nd"><span class="nd-dot cphys"></span>CollisionShape2D</span><span class="nd-type">Shape 新建 RectangleShape2D，size 28×28</span></li>
+    </ul>
+  </li>
+</ul></div>
+<p>保存为 <code>res://scenes/player.tscn</code>，然后给根节点附加脚本 <code>res://scripts/player.gd</code>，写入：</p>
+<div class="codeblock" data-lang="GDScript · scripts/player.gd"><button class="copy-btn">复制</button><pre><code class="gd">extends CharacterBody2D
+
+@export var speed := 320.0          # 暴露到检查器，随时调手感
+
+func _ready() -&gt; void:
+	add_to_group("player")         # 加入"player"组，敌人靠组名认出我们
+
+func _physics_process(delta: float) -&gt; void:
+	var axis := Input.get_axis("move_left", "move_right")
+	velocity = Vector2(axis * speed, 0.0)   # velocity 是 CharacterBody2D 自带属性
+	move_and_slide()                        # 按 velocity 移动并处理碰撞滑动</code></pre></div>
+<p>按 <kbd>F6</kbd>（运行当前场景）先验证玩家能动。注意这里用了 <code>_physics_process</code> 而不是 <code>_process</code>——凡是要跟碰撞打交道，一律用物理回调（第 4 章的两条时钟）。</p>
+</div>
+
+<div class="step">
+<span class="step-tag">STEP 4 · 敌人场景 enemy.tscn</span>
+<p>新建场景，根节点选 <code>Area2D</code>，重命名 <code>Enemy</code>；加子节点 <code>ColorRect</code>（26×26，橙色）与 <code>CollisionShape2D</code>（RectangleShape2D 26×26）。保存为 <code>res://scenes/enemy.tscn</code>，附加脚本：</p>
+<div class="codeblock" data-lang="GDScript · scripts/enemy.gd"><button class="copy-btn">复制</button><pre><code class="gd">extends Area2D
+
+signal hit_player      # 撞到玩家时广播（第 5 章的解耦原则：只广播，不指挥）
+signal passed          # 安全落地（离开屏幕）时广播
+
+@export var fall_speed := 260.0   # 每个实例可以有不同的下落速度
+
+func _ready() -&gt; void:
+	body_entered.connect(_on_body_entered)   # 运行时连接内置信号
+
+func _physics_process(delta: float) -&gt; void:
+	position.y += fall_speed * delta
+	if position.y &gt; 470.0:                   # 粗略判断：超出画面底部
+		passed.emit()
+		queue_free()
+
+func _on_body_entered(body: Node2D) -&gt; void:
+	if body.is_in_group("player"):          # 进来的东西是玩家吗？
+		hit_player.emit()</code></pre></div>
+<div class="note tip" data-t="">为什么敌人用 Area2D 而不是 CharacterBody2D？因为敌人不需要“被墙壁挡住、和其他实体互相推挤”，它只负责<b>感知</b>“有没有撞到玩家”。Area2D 是纯传感器：会报告重叠事件，但不阻挡任何东西（第 9 章系统讲四种物理节点怎么选）。</div>
+<div class="note web" data-t=""><code>body_entered</code> 之所以能检测到玩家而无需任何碰撞层配置，是因为 Godot 默认所有物理对象都在第 1 层、且监听第 1 层——盒子默认全开。第 9 章再系统学习层的调配。</div>
+</div>
+
+<div class="step">
+<span class="step-tag">STEP 5 · 主场景 main.tscn（先摆 UI）</span>
+<p>新建场景，根节点 <code>Node2D</code> 命名 <code>Main</code>，保存为 <code>res://scenes/main.tscn</code>。</p>
+<ol>
+  <li><strong>UI 层</strong>：给 Main 添加子节点 <code>CanvasLayer</code> 命名 <code>UI</code>。CanvasLayer 的作用：让里面的 UI <b>永远画在游戏画面之上、且不随任何摄像机移动</b>（对照 Web：一个 <code>position:fixed</code> 的覆盖层）。</li>
+  <li><strong>得分</strong>：UI 下加 <code>Label</code> 命名 <code>ScoreLabel</code>，text 改为 <code>得分 0</code>。用视口上方的「布局」锚点预设选“左上角”，并设置 position 偏移 (16, 12)。</li>
+  <li><strong>结算面板</strong>：UI 下加 <code>PanelContainer</code> 命名 <code>GameOverPanel</code>，布局预设选“居中”，并在检查器里<b>取消勾选 visible</b>（先藏起来）。给它加子节点 <code>VBoxContainer</code>（命名 Content），VBox 下依次加三个子节点：<code>TitleLabel</code>（text=游戏结束）、<code>ScoreFinal</code>（text=本局得分：0）、<code>RestartButton</code>（text=再来一局）。</li>
+  <li><strong>设唯一名</strong>：在场景 dock 中依次右键 <code>ScoreLabel</code>、<code>GameOverPanel</code>、<code>ScoreFinal</code>、<code>RestartButton</code> → 「作为场景唯一名称访问」。做对了它们在树里会带一个 <code>%</code> 标记。</li>
+</ol>
+<div class="note warn" data-t="">中文显示成方框（豆腐块）？Godot 4 的默认字体不含完整汉字字形。解法：下载任意免费中文字体（如思源黑体）放入 <code>res://assets/fonts/</code>，选中 Label → 检查器 → 主题覆盖（Theme Overrides）→ 字体（Fonts）→ 快速加载你的字体文件。全项目统一字体可用 Theme 资源（第 11 章）。</div>
+</div>
+
+<div class="step">
+<span class="step-tag">STEP 6 · 主场景组装 + Main.gd 编排</span>
+<ol>
+  <li>把 <code>player.tscn</code> 从文件系统 dock <b>拖进</b>场景 dock 的 Main 上（实例化，第 6 章）。把 Player 的 position 设为 (360, 370)。</li>
+  <li>给 Main 添加子节点 <code>Timer</code> 命名 <code>SpawnTimer</code>：wait_time = 0.8，勾选 <b>autostart</b>（one_shot 保持关闭 = 循环计时）。</li>
+  <li>给 Main 附加脚本 <code>res://scripts/main.gd</code>：</li>
+</ol>
+<div class="codeblock" data-lang="GDScript · scripts/main.gd（本项目的总指挥）"><button class="copy-btn">复制</button><pre><code class="gd">extends Node2D
+
+const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
+
+@onready var spawn_timer: Timer = $SpawnTimer
+@onready var score_label: Label = %ScoreLabel
+@onready var game_over_panel: PanelContainer = %GameOverPanel
+@onready var score_final: Label = %ScoreFinal
+@onready var restart_button: Button = %RestartButton
+@onready var player: CharacterBody2D = $Player
+
+var score := 0
+var playing := true
+
+func _ready() -&gt; void:
+	randomize()                                   # 每局不同的随机种子
+	spawn_timer.timeout.connect(_on_spawn_timer_timeout)
+	restart_button.pressed.connect(_on_restart_pressed)
+
+func _on_spawn_timer_timeout() -&gt; void:
+	if not playing:
+		return
+	var enemy := ENEMY_SCENE.instantiate()        # 实例化三步（第 6 章）
+	enemy.position = Vector2(randf_range(30.0, 690.0), -30.0)
+	enemy.hit_player.connect(_on_enemy_hit_player)  # 逐个接线
+	enemy.passed.connect(_on_enemy_passed)
+	add_child(enemy)
+
+func _on_enemy_passed() -&gt; void:                 # 敌人安全落地 +1 分
+	score += 1
+	score_label.text = "得分 %d" % score
+	spawn_timer.wait_time = maxf(0.3, 0.9 - score * 0.02)  # 难度渐增
+
+func _on_enemy_hit_player() -&gt; void:             # 游戏结束
+	if not playing:
+		return
+	playing = false
+	spawn_timer.stop()
+	player.set_physics_process(false)            # 冻结玩家输入
+	score_final.text = "本局得分：%d" % score
+	game_over_panel.visible = true
+
+func _on_restart_pressed() -&gt; void:
+	get_tree().reload_current_scene()            # 重载主场景 = 重开一局</code></pre></div>
+<p>现在按 <kbd>F5</kbd>，选择 <code>main.tscn</code> 作为主场景——玩玩你自己写的游戏吧。</p>
+</div>
+
+<div class="step">
+<span class="step-tag">STEP 7 · 验收清单与排错</span>
+<p>对照验收：能左右移动 / 方块不断下落 / 碰到方块结算面板弹出 / 分数正确累加 / 再来一局有效。常见翻车点速查：</p>
+<table class="tbl">
+  <tr><th>症状</th><th>原因</th></tr>
+  <tr><td>报错 <code>Invalid get index 'ScoreLabel'</code></td><td>忘了把节点设为“唯一名称”，或 @onready 拼错节点名</td></tr>
+  <tr><td>玩家不动</td><td>输入动作名拼写不一致（大小写敏感）；用了 <code>_process</code> 但没接输入；忘保存脚本</td></tr>
+  <tr><td>碰不到玩家</td><td>enemy 或 player 的 CollisionShape2D 没有指定 Shape</td></tr>
+  <tr><td>方块不出现</td><td>SpawnTimer 没勾 autostart；或 preload 路径和实际文件位置不符</td></tr>
+  <tr><td>结算面板不出现</td><td>GameOverPanel 没设为唯一名称 / visible 没恢复逻辑（检查是否把它设为 true 的代码没跑）</td></tr>
+</table>
+<p>排错总心法：<b>看输出面板（Output）里的第一条报错</b>，报错会给出脚本、行号和原因；再配合 <code>print()</code> 在怀疑的分支埋点。</p>
+</div>
+
+<h3>8.1 代码全览</h3>
+<details class="collapsible" open>
+<summary>三个脚本的最终版本（与上面分步一致，可对照检查）</summary>
+<p style="font-size:13.5px;color:var(--muted)">player.gd 与 enemy.gd 与 STEP 3/4 相同；main.gd 与 STEP 6 相同。最终工程文件清单：</p>
+<div class="tree"><ul>
+<li><span class="dir">Dodge/</span>
+  <ul>
+    <li><span class="file">project.godot</span><span class="cm">（720×420，input 里多了 move_left/move_right）</span></li>
+    <li><span class="dir">scenes/</span><ul><li><span class="file">main.tscn</span>　<span class="file">player.tscn</span>　<span class="file">enemy.tscn</span></li></ul></li>
+    <li><span class="dir">scripts/</span><ul><li><span class="file">main.gd</span>　<span class="file">player.gd</span>　<span class="file">enemy.gd</span></li></ul></li>
+    <li><span class="dir">assets/</span><ul><li><span class="dir">fonts/</span>　<span class="dir">audio/</span>　<span class="dir">sprites/</span></li></ul></li>
+  </ul>
+</li>
+</ul></div>
+</details>
+
+<h3>8.2 进阶挑战（按顺序做）</h3>
+<ol>
+  <li><b>手感</b>：给移动加一点“加速/减速”惯性（velocity 用 <code>lerp()</code> 朝目标速度过渡）。</li>
+  <li><b>多样性</b>：复制 enemy.tscn 为 fast_enemy.tscn，下落更快、颜色更红，生成时随机二选一（提示：准备两个 PackedScene 常量）。</li>
+  <li><b>音画</b>：给玩家加 AudioStreamPlayer，死亡时播放音效；给敌人加 <code>modulate</code> 透明度闪烁。</li>
+  <li><b>持久化</b>：建 <code>GameState</code> Autoload（第 7 章），维护 <code>high_score</code>，在结算面板显示“历史最高”。</li>
+  <li><b>暂停</b>：把 <code>_on_enemy_hit_player</code> 改为 <code>get_tree().paused = true</code> 实现真暂停；思考为什么结算面板还能响应按钮（提示：节点的 process_mode 属性，设为 <code>PROCESS_MODE_WHEN_PAUSED</code>）。</li>
+</ol>
+<div class="note tip" data-t="">做完这个项目，你已经完成了“Godot 程序员入职测试”。接下来第 9～11 章是三张进阶地图（物理 / 动画 / UI），可以先扫一遍建立地图感，用到时再回来精读。</div>
+<!-- ================= 第 9 章 ================= -->
+<h2 class="ch" id="ch9"><span class="ch-num">第 9 章</span>物理系统：四种“身体”与碰撞层</h2>
+<p class="lead">第 8 章你已经用过 CharacterBody2D 和 Area2D 了。这一章把 2D 物理的全景图补齐：四种物理节点怎么选、碰撞检测怎么运作、碰撞层怎么调配。</p>
+
+<h3>9.1 选型决策：四种物理节点</h3>
+<p>物理节点的本质区别只有一个问题：<strong>谁掌管它的运动？</strong></p>
+<figure class="reveal">
+<svg viewBox="0 0 680 320" width="100%" style="max-width:680px">
+  <defs><marker id="arr9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#66b1ff"/></marker></defs>
+  <g font-size="13.5">
+    <rect x="20" y="24" width="300" height="56" rx="10" fill="#20242e" stroke="#414c60"/>
+    <text x="36" y="48" fill="#eef2f7">运动需要与其他物体产生“感知事件”</text>
+    <text x="36" y="68" fill="#8b94a3" font-size="12">（碰撞检测、拾取、伤害判定），但不阻挡任何东西？</text>
+    <line x1="330" y1="52" x2="420" y2="52" stroke="#66b1ff" stroke-width="1.6" marker-end="url(#arr9)"/>
+    <rect x="430" y="24" width="230" height="56" rx="10" fill="#2b3547" stroke="#ff9457"/>
+    <text x="446" y="48" fill="#ff9457" font-weight="bold">Area2D（传感器）</text>
+    <text x="446" y="68" fill="#8b94a3" font-size="12">金币、拾取物、伤害区、警戒范围</text>
+
+    <rect x="20" y="104" width="300" height="56" rx="10" fill="#20242e" stroke="#414c60"/>
+    <text x="36" y="128" fill="#eef2f7">运动完全交给物理引擎模拟</text>
+    <text x="36" y="148" fill="#8b94a3" font-size="12">（重力、反弹、被撞飞），代码只施加力/冲量？</text>
+    <line x1="330" y1="132" x2="420" y2="132" stroke="#66b1ff" stroke-width="1.6" marker-end="url(#arr9)"/>
+    <rect x="430" y="104" width="230" height="56" rx="10" fill="#2b3547" stroke="#ff9457"/>
+    <text x="446" y="128" fill="#ff9457" font-weight="bold">RigidBody2D（刚体）</text>
+    <text x="446" y="148" fill="#8b94a3" font-size="12">掉落的箱子、弹球、碎块</text>
+
+    <rect x="20" y="184" width="300" height="56" rx="10" fill="#20242e" stroke="#414c60"/>
+    <text x="36" y="208" fill="#eef2f7">移动由代码精确控制</text>
+    <text x="36" y="228" fill="#8b94a3" font-size="12">（输入驱动、寻路），但需要撞墙停下、站上平台？</text>
+    <line x1="330" y1="212" x2="420" y2="212" stroke="#66b1ff" stroke-width="1.6" marker-end="url(#arr9)"/>
+    <rect x="430" y="184" width="230" height="56" rx="10" fill="#2b3547" stroke="#ff9457"/>
+    <text x="446" y="208" fill="#ff9457" font-weight="bold">CharacterBody2D（角色体）</text>
+    <text x="446" y="228" fill="#8b94a3" font-size="12">玩家、敌人、NPC —— 2D 游戏的绝对主力</text>
+
+    <rect x="20" y="264" width="300" height="44" rx="10" fill="#20242e" stroke="#414c60"/>
+    <text x="36" y="292" fill="#eef2f7">永远不动（或按轨迹移动），只当障碍物？</text>
+    <line x1="330" y1="286" x2="420" y2="286" stroke="#66b1ff" stroke-width="1.6" marker-end="url(#arr9)"/>
+    <rect x="430" y="264" width="230" height="44" rx="10" fill="#2b3547" stroke="#ff9457"/>
+    <text x="446" y="282" fill="#ff9457" font-weight="bold">StaticBody2D（静态体）</text>
+    <text x="446" y="298" fill="#8b94a3" font-size="12">墙、地面；会动的平台用 AnimatableBody2D</text>
+  </g>
+</svg>
+<figcaption><b>图 9-1</b>　自上而下问自己：我们的「躲避方块」里，敌人是 Area2D（只需感知）、玩家是 CharacterBody2D（输入驱动），都不是巧合</figcaption>
+</figure>
+
+<h3>9.2 CharacterBody2D：move_and_slide 的真实含义</h3>
+<p><code>move_and_slide()</code> 是 Godot 4 里最常用的移动函数。它的工作方式值得精确理解：</p>
+<ol>
+  <li>它<strong>没有参数</strong>——使用节点自带的 <code>velocity</code> 属性（你在调用前设置好）。</li>
+  <li>它把速度换算成这一物理节拍的位移（自动乘 delta），尝试移动，<strong>遇到碰撞体时沿碰撞面滑动</strong>而不是卡死（“slide”的含义：斜面会滑着走、墙会挡住你）。</li>
+  <li>移动后，碰撞会更新到属性里：<code>is_on_floor()</code>、<code>is_on_wall()</code>、<code>get_slide_collision(i)</code> 可以查询这次滑动撞到了谁。</li>
+</ol>
+<div class="codeblock" data-lang="GDScript · 平台跳跃模板（背下来这 10 行）"><button class="copy-btn">复制</button><pre><code class="gd">extends CharacterBody2D
+
+const SPEED := 300.0
+const JUMP := -420.0
+@onready var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
+
+func _physics_process(delta: float) -&gt; void:
+	if not is_on_floor():                      # 空中才施加重力
+		velocity.y += gravity * delta
+	if Input.is_action_just_pressed("jump") and is_on_floor():
+		velocity.y = JUMP                      # y 向下为正，所以跳=负值
+	var axis := Input.get_axis("move_left", "move_right")
+	velocity.x = axis * SPEED
+	move_and_slide()</code></pre></div>
+<div class="note warn" data-t="">两个经典错误：① 在 <code>move_and_slide()</code> 之后马上改 velocity 并期待立即生效——一次调用只做一步；② 把 <code>velocity.y += gravity * delta</code> 写在条件外或条件内搞错——重力应该<b>每拍都加</b>（只要不在地面），跳跃是<b>一次性设置</b> <code>velocity.y</code>。</div>
+
+<h3>9.3 Area2D：传感器全家桶</h3>
+<table class="tbl">
+  <tr><th>信号</th><th>触发</th><th>典型用途</th></tr>
+  <tr><td><code>body_entered(body) / body_exited(body)</code></td><td>一个<b>物理体</b>（Character/Rigid/Static）进入/离开</td><td>金币被捡、进入伤害区</td></tr>
+  <tr><td><code>area_entered(area) / area_exited(area)</code></td><td>另一个<b>传感器</b>进入/离开</td><td>两个区域的交互</td></tr>
+  <tr><td><code>overlaps_body(body) / overlaps_area(area)</code></td><td>（普通函数）此刻是否重叠</td><td>主动轮询而非等信号</td></tr>
+</table>
+<p>监控开关：Area2D 的 <b>monitoring</b> 属性控制“我是否探测别人”，<b>monitorable</b> 控制“我是否可被别人探测”。关掉不用的那个能省性能。</p>
+
+<h3>9.4 碰撞层（Layer）与碰撞遮罩（Mask）</h3>
+<p>这是物理系统里最像“配置”、最需要想清楚的概念。规则只有两句话：</p>
+<ul>
+  <li><strong>Layer（层）回答“我是谁”</strong>：我把自己的碰撞体登记在第几层。</li>
+  <li><strong>Mask（遮罩）回答“我关心谁”</strong>：我探测/碰撞哪个层的东西。</li>
+</ul>
+<p>一次成功的“感知”，必须是<strong>探测方的 Mask 与被测方的 Layer 有交集</strong>。用下面这个交互矩阵试一遍你项目里的角色配置：</p>
+
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>交互演示 9-1</b><span>碰撞层 × 遮罩：任选两个对象，看它们如何互相感知</span></div>
+  <div class="demo-body">
+    <div class="layer-form">
+      <label>对象 A：</label>
+      <select id="layerA">
+        <option value="player">玩家 CharacterBody2D</option>
+        <option value="enemy">敌人 Area2D</option>
+        <option value="coin">金币 Area2D</option>
+        <option value="wall">墙壁 StaticBody2D</option>
+      </select>
+      <label style="margin-left:14px">对象 B：</label>
+      <select id="layerB">
+        <option value="player">玩家 CharacterBody2D</option>
+        <option value="enemy" selected>敌人 Area2D</option>
+        <option value="coin">金币 Area2D</option>
+        <option value="wall">墙壁 StaticBody2D</option>
+      </select>
+    </div>
+    <div id="layerChips"></div>
+    <div id="layerVerdict"></div>
+    <p style="font-size:13px;color:var(--muted);margin-top:10px">默认预设：玩家层① 遮罩①③（撞墙壁）｜敌人层② 遮罩①（盯玩家）｜金币层④ 遮罩①｜墙壁层③ 无遮罩。在检查器的 Collision 分区里勾选层就是改这两个配置。</p>
+  </div>
+</div>
+
+<div class="note web" data-t="">一个准确的比喻：Layer = 我的工牌部门，Mask = 我的访客名单。A 能“看见”B，当且仅当 B 的部门出现在 A 的访客名单上。把所有东西都留在默认第 1 层会让所有东西互相感知——性能浪费且逻辑混乱；按语义分好层（玩家/敌人/子弹/地形…），游戏越大越清晰。</div>
+
+<h3>9.5 碰撞形状最佳实践</h3>
+<ul>
+  <li>碰撞形状<b>永远画在物理节点自己的原点上</b>，且尽量贴合视觉（角色用胶囊/矩形，圆形用圆）。形状与视觉不符是“明明没碰到却判定受伤”的第一原因。</li>
+  <li>复杂角色用多个简单形状拼合（两个矩形+一个圆），<b>不要</b>用几十个顶点的多边形——简单形状的碰撞计算便宜且稳定。</li>
+  <li>调试神器：调试菜单 → 勾选「显示碰撞形状」（或运行窗口里的调试选项），运行时所有碰撞框可视化。</li>
+</ul>
+
+<div class="exercise">
+<ol>
+  <li>给第 8 章项目加一堵墙（StaticBody2D + RectangleShape2D）挡在画面中间，运行观察玩家被挡住、敌人穿透（敌人是 Area2D，不与任何东西实体碰撞）。</li>
+  <li>新建金币场景：Area2D + 圆形碰撞 + 黄色 ColorRect，层设为第 4 层；用演示 9-1 里的配置让它能“看见”玩家，写 <code>body_entered</code> 让玩家碰它 +10 分并自毁。</li>
+  <li>把玩家 Mask 里的第 1 层去掉，运行并解释现象（提示：玩家将不再把敌人所在层当作“要撞的对象”——但敌人本来就是 Area，想想谁感知谁）。</li>
+</ol>
+</div>
+
+<!-- ================= 第 10 章 ================= -->
+<h2 class="ch" id="ch10"><span class="ch-num">第 10 章</span>动画：AnimationPlayer 与 Tween</h2>
+<p class="lead">游戏里的“动”有两种来源：物理移动（第 9 章）和动画。Godot 提供两条动画路线——时间轴式的 AnimationPlayer 与代码式的 Tween。</p>
+
+<h3>10.1 路线一：AnimationPlayer（时间轴）</h3>
+<p><strong>AnimationPlayer</strong> 是一个节点，里面存放若干个<strong>动画（Animation）</strong>。每个动画是一条时间轴，上面有多条<strong>轨道（Track）</strong>，每条轨道在特定时间点记录某个属性的<strong>关键帧（Keyframe）</strong>，播放时引擎自动在关键帧之间插值：</p>
+<figure class="reveal">
+<svg viewBox="0 0 680 210" width="100%" style="max-width:680px">
+  <text x="16" y="26" fill="#eef2f7" font-size="14" font-weight="bold">动画 “open_door”：3 条轨道 × 各自的关键帧（菱形）</text>
+  <line x1="150" y1="40" x2="150" y2="180" stroke="#333b4a"/><line x1="640" y1="40" x2="640" y2="180" stroke="#333b4a"/>
+  <text x="150" y="36" fill="#8b94a3" font-size="11" text-anchor="middle">0s</text><text x="400" y="36" fill="#8b94a3" font-size="11" text-anchor="middle">1s</text><text x="640" y="36" fill="#8b94a3" font-size="11" text-anchor="middle">2s</text>
+  <text x="16" y="66" fill="#c9a2ff" font-size="13">position:x</text>
+  <polyline points="170,60 170,60" stroke="#c9a2ff"/>
+  <line x1="170" y1="60" x2="600" y2="60" stroke="#c9a2ff" stroke-width="2"/>
+  <g fill="#c9a2ff"><rect x="166" y="55" width="10" height="10" transform="rotate(45 171 60)"/><rect x="446" y="55" width="10" height="10" transform="rotate(45 451 60)"/><rect x="596" y="55" width="10" height="10" transform="rotate(45 601 60)"/></g>
+  <text x="16" y="96" fill="#699ce8" font-size="13">rotation</text>
+  <line x1="170" y1="90" x2="600" y2="90" stroke="#699ce8" stroke-width="2"/>
+  <g fill="#699ce8"><rect x="166" y="85" width="10" height="10" transform="rotate(45 171 90)"/><rect x="596" y="85" width="10" height="10" transform="rotate(45 601 90)"/></g>
+  <text x="16" y="126" fill="#59c8d8" font-size="13">modulate:a</text>
+  <line x1="170" y1="120" x2="600" y2="120" stroke="#59c8d8" stroke-width="2"/>
+  <g fill="#59c8d8"><rect x="166" y="115" width="10" height="10" transform="rotate(45 171 120)"/><rect x="316" y="115" width="10" height="10" transform="rotate(45 321 120)"/><rect x="446" y="115" width="10" height="10" transform="rotate(45 451 120)"/><rect x="596" y="115" width="10" height="10" transform="rotate(45 601 120)"/></g>
+  <text x="16" y="156" fill="#e0a34e" font-size="13">方法调用</text>
+  <g fill="#e0a34e"><rect x="296" y="151" width="10" height="10" transform="rotate(45 301 156)"/><rect x="516" y="151" width="10" height="10" transform="rotate(45 521 156)"/></g>
+  <text x="312" y="160" fill="#8b94a3" font-size="11">play_sound()</text><text x="532" y="160" fill="#8b94a3" font-size="11">shake_camera()</text>
+  <line x1="170" y1="176" x2="640" y2="176" stroke="#414c60"/>
+  <text x="16" y="180" fill="#8b94a3" font-size="11.5">播放时：</text>
+  <text x="170" y="198" fill="#8b94a3" font-size="12">门沿 x 从 0 滑到 300，同时淡入，转到一半时触发开门音效——全部由时间轴自动驱动</text>
+</svg>
+<figcaption><b>图 10-1</b>　一条动画 = 多条属性/方法轨道。轨道不仅能驱动位移，还能驱动<b>任何可写属性</b>（颜色、音量、UI 位置……）以及在时间点调用函数</figcaption>
+</figure>
+<ul>
+  <li>编辑器里选中 AnimationPlayer → 底部「动画」面板 → 新建动画 → 给属性点旁边的钥匙图标🔑添加关键帧。</li>
+  <li>动画数据保存为资源（内嵌在 .tscn 或独立 .res），可复用。</li>
+  <li>代码控制：<code>$AnimationPlayer.play("open_door")</code>、信号 <code>animation_finished</code>；<code>"动画名 &gt;&gt; 结束帧"</code> 之类的用法等需要时再查。</li>
+  <li>适用：角色待机/跑步序列帧、剧情演出、复杂的多对象联动。</li>
+</ul>
+
+<h3>10.2 路线二：Tween（代码补间）</h3>
+<p>只想“把这个按钮滑进来”“让金币转一圈”，专门开一条时间轴太重了。<strong>Tween</strong>（补间）就是代码版的轻量动画：</p>
+<div class="codeblock" data-lang="GDScript"><button class="copy-btn">复制</button><pre><code class="gd">func _ready() -&gt; void:
+	var tw := create_tween()                      # 创建 Tween（自动随节点销毁）
+	tw.tween_property(self, "position", Vector2(300, 200), 1.0)  # 1 秒滑到目标点
+	tw.tween_property(self, "modulate:a", 0.0, 0.5)              # 接着 0.5 秒淡出
+
+# 常用形态：
+create_tween().tween_property(btn, "position:y", 100.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+create_tween().set_loops().tween_property(spr, "rotation", TAU, 1.0)   # 无限旋转
+var t := create_tween().set_parallel(true)     # 同时进行而不是依次
+t.tween_property(a, "position", p1, 0.5)
+t.tween_property(b, "scale", Vector2(2,2), 0.5)</code></pre></div>
+<div class="note tip" data-t="">选择口诀：<b>“一次性、单对象、事件触发”的动效用 Tween；“可复用、多对象、需要暂停/倒放”的演出用 AnimationPlayer</b>。UI 弹出动画几乎永远用 Tween。</div>
+
+<h3>10.3 缓动曲线：让动画拥有“手感”</h3>
+<p>同样是从 A 到 B，<strong>缓动（Easing）</strong>决定过程是匀速还是先快后慢还是带回弹——这就是动画“生动 vs 机械”的分水岭。点击重播，对比六种常用曲线：</p>
+
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>交互演示 10-1</b><span>缓动曲线画廊：同样的起点终点，不同的“手感”</span></div>
+  <div class="demo-body">
+    <button class="btn primary" id="easeReplay">▶ 重播</button>
+    <div id="easeGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:14px"></div>
+  </div>
+</div>
+
+<div class="note term" data-t=""><b>Trans（过渡类型）</b>= 曲线形状（Linear/Sine/Quad/Cubic/Back/Bounce/Elastic…）；<b>Ease（缓动方向）</b>= 曲线套在哪端（EASE_IN 慢起步 / EASE_OUT 慢收尾 / EASE_IN_OUT 两头慢）。Tween 里用 <code>set_trans(...)</code> 和 <code>set_ease(...)</code> 设置。</div>
+<div class="note web" data-t="">Tween ≈ CSS <code>transition</code> / JS <code>animate()</code>；set_trans ≈ <code>cubic-bezier</code> / <code>ease-out</code>。你已经从 CSS 动画积累的手感直觉完全适用。</div>
+
+<div class="exercise">
+<ol>
+  <li>给第 8 章的“再来一局”按钮加入场动画：游戏结束时面板从屏幕上方 40 像素处用 <code>TRANS_BACK + EASE_OUT</code> 滑落到位置（先 Tween position，再 visible=true 试试顺序问题，学会用 <code>visible</code> 与动画配合）。</li>
+  <li>用 AnimationPlayer 给敌人做一条 <code>modulate</code> 闪烁轨道，循环播放（loop 模式）。</li>
+  <li>在演示 10-1 里找到你认为“最适合做伤害数字弹出”的曲线（答案不唯一，说出理由即可）。</li>
+</ol>
+</div>
+<!-- ================= 第 11 章 ================= -->
+<h2 class="ch" id="ch11"><span class="ch-num">第 11 章</span>UI 系统：Control、锚点与容器</h2>
+<p class="lead">第 8 章你已经摆过 Label 和 PanelContainer。这一章解释 UI 节点与游戏节点最根本的区别——<b>定位机制</b>：Control 家族不靠坐标，靠“锚点 + 偏移 + 容器”。</p>
+
+<h3>11.1 Control 家族：一切 UI 的基类</h3>
+<p>UI 节点全部继承自 <strong>Control</strong>（还记得图鉴里的粉色家族吗）。它们和 Node2D 的本质区别：<strong>Control 没有自由坐标，它的位置由“相对父矩形的锚点 + 偏移”决定</strong>，并且天生带尺寸（<code>size</code>）、最小尺寸（<code>custom_minimum_size</code>）和布局协商机制。</p>
+<div class="note web" data-t="">完全对照 CSS：Control ≈ <code>display:block</code> 元素；锚点 ≈ <code>position:absolute</code> 的百分比定位；容器 ≈ <code>display:flex/grid</code>；主题 Theme ≈ CSS 样式表；<code>custom_minimum_size</code> ≈ <code>min-width</code>。</div>
+
+<h3>11.2 锚点 Anchor：把 UI 钉在哪里</h3>
+<p>每个 Control 相对父矩形有 4 个锚点（anchor_left/top/right/bottom，各是 0~1 的比例）。最常用的是“单点锚定”：把 4 个锚点都设为同一个位置（如左上角 (0,0) 或右下角 (1,1) 或中心 (0.5,0.5)），然后用 <strong>offset（偏移）</strong>微调实际距离。效果：<strong>窗口/屏幕怎么变，UI 元素始终钉在那个相对位置上</strong>——血条钉左上、小地图钉右上、结算面板钉中心。</p>
+<p>编辑器里视口上方的「布局（Layout）」按钮就是锚点预设九宫格。拖动下面的手柄改变容器大小，体会三种锚定策略的区别：</p>
+
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>交互演示 11-1</b><span>锚点演示：先选锚点，再拖右下角 ⌟ 改变容器大小</span></div>
+  <div class="demo-body">
+    <div class="anchor-btns">
+      <button class="btn anchorBtn on" data-ax="0" data-ay="0">左上</button>
+      <button class="btn anchorBtn" data-ax="0.5" data-ay="0">上中</button>
+      <button class="btn anchorBtn" data-ax="1" data-ay="0">右上</button>
+      <button class="btn anchorBtn" data-ax="0" data-ay="0.5">左中</button>
+      <button class="btn anchorBtn" data-ax="0.5" data-ay="0.5">正中</button>
+      <button class="btn anchorBtn" data-ax="1" data-ay="0.5">右中</button>
+      <button class="btn anchorBtn" data-ax="0" data-ay="1">左下</button>
+      <button class="btn anchorBtn" data-ax="0.5" data-ay="1">下中</button>
+      <button class="btn anchorBtn" data-ax="1" data-ay="1">右下</button>
+    </div>
+    <div id="anchorBox">
+      <div id="anchorCtl">我钉在这里</div>
+      <div id="anchorResize">⌟</div>
+    </div>
+    <div id="anchorRead"></div>
+    <p style="font-size:14px;color:var(--muted);margin-top:8px">“左上”= Godot 的 anchor (0,0)；“正中”= (0.5,0.5)。编辑器九宫格做的完全一样。拉伸模式 canvas_items 保证不同窗口分辨率下整体等比缩放，锚点保证<b>比例内</b>的相对布局正确。</p>
+  </div>
+</div>
+
+<h3>11.3 容器 Container：让布局自动排</h3>
+<p>手动锚定适合少量固定元素；一旦 UI 变多（背包格子、技能栏、设置页），用<strong>容器（Container）</strong>让子元素自动排版——容器会接管所有 Control 子节点的位置和尺寸，你只需要考虑“放进去”：</p>
+<div class="demo">
+  <div class="demo-head"><span class="pulse"></span><b>交互演示 11-2</b><span>容器布局：点击切换容器类型，观察 4 个子节点的排布</span></div>
+  <div class="demo-body">
+    <div class="anchor-btns">
+      <button class="btn ctBtn on" data-ct="hbox">HBoxContainer</button>
+      <button class="btn ctBtn" data-ct="vbox">VBoxContainer</button>
+      <button class="btn ctBtn" data-ct="grid">GridContainer</button>
+      <button class="btn ctBtn" data-ct="center">CenterContainer</button>
+      <button class="btn ctBtn" data-ct="margin">MarginContainer</button>
+    </div>
+    <div id="ctPreview">
+      <div class="ct-child">图标</div><div class="ct-child">标题</div><div class="ct-child">血条</div><div class="ct-child">按钮</div>
+    </div>
+    <p style="font-size:13.5px;color:var(--muted);margin-top:8px">GridContainer 靠 <code>columns</code> 属性决定列数；MarginContainer 只有内边距；CenterContainer 居中收缩。嵌套组合（外层 VBox、里层 HBox）是搭建任何复杂 UI 的标准手法。</p>
+  </div>
+</div>
+<table class="tbl">
+  <tr><th>容器</th><th>排布方式</th><th>典型用途</th></tr>
+  <tr><td><code>VBoxContainer / HBoxContainer</code></td><td>垂直/水平依次排列</td><td>列表、工具栏</td></tr>
+  <tr><td><code>GridContainer</code></td><td>固定列数的网格</td><td>背包、设置页</td></tr>
+  <tr><td><code>CenterContainer</code></td><td>子元素整体居中</td><td>结算面板</td></tr>
+  <tr><td><code>MarginContainer</code></td><td>给内容加内边距</td><td>几乎总在最外层</td></tr>
+  <tr><td><code>PanelContainer</code></td><td>带背景面板 + 容器功能</td><td>卡片、对话框（第 8 章用过）</td></tr>
+  <tr><td><code>ScrollContainer</code></td><td>超出可滚动</td><td>长列表</td></tr>
+</table>
+
+<h3>11.4 Theme 与字体</h3>
+<p>逐个 Label 改字体颜色是噩梦。<strong>Theme（主题）资源</strong>（<code>.tres</code>）可以把某个 Control 类型的样式（字体、颜色、圆角、内边距）统一定义，然后挂在任何祖先节点上——<b>所有后代 UI 自动继承</b>。项目设置里还能指定全局主题。中文项目的第一步通常是：把中文字体放进 <code>assets/fonts/</code>，新建 Theme 设为全局默认字体，豆腐块问题一劳永逸。</p>
+
+<div class="exercise">
+<ol>
+  <li>把第 8 章的 GameOverPanel 用 CenterContainer + MarginContainer 包一层，验证窗口改小改大它始终居中且不贴边。</li>
+  <li>做一个 <code>hud.tscn</code>：HBox 里放头像（ColorRect）+ VBox（名字 Label + 血条 ProgressBar），在 main.tscn 里实例化它。</li>
+  <li>给项目做全局 Theme：统一字体、按钮 hover 颜色。</li>
+</ol>
+</div>
+
+<!-- ================= 第 12 章 ================= -->
+<h2 class="ch" id="ch12"><span class="ch-num">第 12 章</span>导出与发布：让游戏跑在别人设备上</h2>
+<p class="lead">编辑器里的“运行”只是开发预览。想让朋友玩到你的游戏，需要<strong>导出（Export）</strong>成对应平台的独立程序。</p>
+
+<h3>12.1 一次性准备：导出模板</h3>
+<p>导出依赖<strong>导出模板（Export Templates）</strong>——一份“不含编辑器、只有运行时”的引擎拷贝。编辑器 → 编辑器菜单 → 管理导出模板 → 下载并安装（约 1GB，只需要做一次；版本必须与编辑器一致）。</p>
+
+<h3>12.2 建立导出预设并导出</h3>
+<ol>
+  <li>项目 → <b>导出</b> → 添加…（Add…）→ 选平台，如 <b>Windows Desktop</b> 或 <b>Web</b>。</li>
+  <li>基本不用改默认项；可自定义产品名、图标、版本号。</li>
+  <li>点「导出项目」→ 选输出位置（注意：不是导出到项目文件夹内部，否则 <code>res://</code> 会把游戏自己再打包一遍）。</li>
+</ol>
+<table class="tbl">
+  <tr><th>平台</th><th>产物</th><th>发给玩家的方式</th></tr>
+  <tr><td>Windows</td><td>.exe（可勾选嵌入 PCK 为单文件）</td><td>直接发文件夹 / itch.io</td></tr>
+  <tr><td>macOS / Linux</td><td>.app（需 mac 设备签名公证）/ x86_64 二进制</td><td>同上</td></tr>
+  <tr><td>Android</td><td>.apk / .aab</td><td>需要额外配置 SDK/JDK 与调试密钥</td></tr>
+  <tr><td>Web（HTML5）</td><td>index.html + .wasm + .pck</td><td>上传到任意静态网站托管</td></tr>
+</table>
+
+<h3>12.3 Web 导出（做网页小游戏）</h3>
+<ul>
+  <li>Web 版不能从 <code>file://</code> 直接双击打开，<b>必须经 HTTP(S) 服务器访问</b>（浏览器安全策略）。本地预览：<code>godot --headless --path 项目路径 export-release Web build</code> 后用任意静态服务器托管 build 目录。</li>
+  <li>发布到 <a href="https://itch.io" target="_blank">itch.io</a> 最省事：新建项目 → 上传 build 里的 zip → 勾选“此文件将在浏览器中运行”即可获得公开链接。</li>
+  <li>某些托管平台（如自建 nginx）需要配置 <code>SharedArrayBuffer</code> 相关响应头才能启用多线程版本；itch.io 已内置处理。</li>
+  <li>首次加载要下载引擎（几 MB～几十 MB），配一个好看的加载画面（导出选项里的 progressive web app 可选）。</li>
+</ul>
+<div class="note tip" data-t="">发布前 3 个细节：① 换掉默认图标（项目设置的图标项）；② 项目设置 → 应用 → 版本填版本号；③ 用「远程调试」之外的普通模式再跑一遍导出产物，确认无报错弹窗。</div>
+
+<!-- ================= 第 13 章 ================= -->
+<h2 class="ch" id="ch13"><span class="ch-num">第 13 章</span>常见报错与高频坑（收藏页）</h2>
+<p class="lead">按“出现频率 × 抓狂程度”排序的新手求生指南。遇到怪问题先来这里对号入座。</p>
+
+<details class="collapsible"><summary>运行没变化：明明改了代码/场景，游戏行为没变</summary>
+<div class="ans" style="padding:10px 16px 14px">90% 是<b>没保存</b>：脚本和场景要分别 <kbd>Ctrl+S</kbd>（标题栏有未保存标记 *）。剩下 10% 是脚本没附着到正确的节点上——检查场景树里目标节点是否有脚本图标。</div>
+</details>
+<details class="collapsible"><summary>Invalid get index / Node not found：找不到节点或属性</summary>
+<div class="ans" style="padding:10px 16px 14px">路径与实际节点树不符。三步排查：① print(节点名) 确认脚本挂在谁身上；② 核对 <code>$路径</code> 逐级名字（大小写敏感）；③ 改用 <code>%唯一名称</code> 根治。另一个常见变体：在 <code>_init</code> 里访问子节点——改用 <code>@onready</code> + <code>_ready</code>。</div>
+</details>
+<details class="collapsible"><summary>Cannot call method 'x' on a null value：对空值调方法</summary>
+<div class="ans" style="padding:10px 16px 14px">某个 <code>@onready var</code> 没取到值（名字错/节点不存在/在 free 之后访问）。报错行号会指到变量声明——顺着查它引用的节点。</div>
+</details>
+<details class="collapsible"><summary>物理检测不生效：碰到了但 body_entered 不触发</summary>
+<div class="ans" style="padding:10px 16px 14px">按顺序检查：① 双方的 CollisionShape2D 都指定了 Shape；② 探测方 Mask 与被测方 Layer 有交集（演示 9-1）；③ Area2D 的 monitoring 是否开着；④ 用调试 → 显示碰撞形状可视化确认两个框真的重叠。</div>
+</details>
+<details class="collapsible"><summary>移动速度不对劲 / 换设备后速度变了</summary>
+<div class="ans" style="padding:10px 16px 14px">移动代码没乘 delta，或乘错了回调的 delta（物理逻辑要用 <code>_physics_process</code> 的）。回顾演示 4-1。</div>
+</details>
+<details class="collapsible"><summary>中文显示为方框（豆腐块）</summary>
+<div class="ans" style="padding:10px 16px 14px">默认字体无汉字字形。导入中文字体 → 项目设置 → 主题与字体，或做全局 Theme（11.4）。注意 Label 的 Theme Overrides 可能覆盖全局字体。</div>
+</details>
+<details class="collapsible"><summary>移动/重命名文件后大量报错、引用断裂</summary>
+<div class="ans" style="padding:10px 16px 14px">在系统资源管理器里动了文件。今后一律在编辑器文件系统 dock 内右键操作。已断的引用：全项目搜索旧路径逐个修正（编辑器 → 搜索 → 在文件中查找）。</div>
+</details>
+<details class="collapsible"><summary>项目报错说资源/场景不存在，但文件明明在</summary>
+<div class="ans" style="padding:10px 16px 14px"><code>.godot/</code> 缓存坏了：关引擎 → 删除项目里的 <code>.godot/</code> 文件夹 → 重新打开（引擎自动重建）。以及检查路径大小写：Windows 不区分大小写，但导出到 Linux/Web 区分——<b>养成全小写文件名习惯</b>（如 <code>Player.png</code> 会导致导出后在 Linux 上加载失败）。</div>
+</details>
+<details class="collapsible"><summary>信号连接报错：Function 'xxx' not found / Cannot connect</summary>
+<div class="ans" style="padding:10px 16px 14px">接收函数不存在或拼写不一致（编辑器连线生成的函数名是 <code>_on_节点名_信号名</code>，改过节点名后要同步改函数）；或者连接发生在对象 <code>free</code> 之后。</div>
+</details>
+<details class="collapsible"><summary>窗口缩放后 UI 乱掉 / 游戏画面拉伸不对</summary>
+<div class="ans" style="padding:10px 16px 14px">检查两处：① 项目设置 → 显示 → 窗口 → 拉伸模式（2D 常用 canvas_items + keep 纵横比）；② UI 是否用了正确的锚点/容器而不是写死坐标（第 11 章）。</div>
+</details>
+<details class="collapsible"><summary>练习时卡住了，感觉“概念都懂但写不出来”</summary>
+<div class="ans" style="padding:10px 16px 14px">正常，这是从“读”到“写”的必经之痛。建议：把第 8 章关掉教程重做一遍；卡住时先写注释描述步骤（“生成敌人→随机位置→接线→挂树”），再把注释逐句翻译成 API——遇到“这个词的 API 是什么”，查官方文档对应类的页面，比搜答案更快。</div>
+</details>
+
+<!-- ================= 附录 ================= -->
+<h2 class="ch" id="appA"><span class="ch-num">附录 A</span>GDScript 速查表</h2>
+<div class="cols2">
+<div>
+<table class="tbl">
+  <tr><th>语法</th><th>写法</th></tr>
+  <tr><td>变量</td><td><code>var hp := 100</code></td></tr>
+  <tr><td>常量</td><td><code>const MAX := 99</code></td></tr>
+  <tr><td>导出变量</td><td><code>@export var speed := 300.0</code></td></tr>
+  <tr><td>延迟取节点</td><td><code>@onready var s := $Sprite2D</code></td></tr>
+  <tr><td>函数</td><td><code>func f(a: int) -&gt; void:</code></td></tr>
+  <tr><td>条件</td><td><code>if / elif / else / match</code></td></tr>
+  <tr><td>循环</td><td><code>for i in range(10):</code> / <code>while</code></td></tr>
+  <tr><td>字典/数组</td><td><code>{"a":1}</code> / <code>[1,2,3]</code></td></tr>
+  <tr><td>字符串格式化</td><td><code>"x=%d" % v</code> / <code>"%s,%s" % [a,b]</code></td></tr>
+  <tr><td>信号</td><td><code>signal boom(n)</code> / <code>boom.emit(3)</code></td></tr>
+  <tr><td>连接</td><td><code>x.boom.connect(f)</code></td></tr>
+  <tr><td>取节点</td><td><code>$子</code> / <code>%唯一名</code> / <code>get_node("../兄弟")</code></td></tr>
+  <tr><td>生成/销毁</td><td><code>add_child(scene.instantiate())</code> / <code>queue_free()</code></td></tr>
+  <tr><td>类注册</td><td><code>class_name Enemy</code>（全局可用名）</td></tr>
+  <tr><td>类型检查</td><td><code>if node is Enemy:</code></td></tr>
+  <tr><td>分组</td><td><code>add_to_group("player")</code></td></tr>
+</table>
+</div>
+<div>
+<table class="tbl">
+  <tr><th>常用 API</th><th>作用</th></tr>
+  <tr><td><code>move_and_slide()</code></td><td>按 velocity 移动并滑动碰撞</td></tr>
+  <tr><td><code>is_on_floor() / is_on_wall()</code></td><td>接触查询</td></tr>
+  <tr><td><code>Input.get_axis(l, r)</code></td><td>双键取轴 (-1~1)</td></tr>
+  <tr><td><code>Input.is_action_just_pressed(a)</code></td><td>本帧刚按下</td></tr>
+  <tr><td><code>randf_range(a, b) / randi_range(a, b)</code></td><td>随机浮点/整数</td></tr>
+  <tr><td><code>get_tree().reload_current_scene()</code></td><td>重开当前场景</td></tr>
+  <tr><td><code>get_tree().change_scene_to_file(p)</code></td><td>切换场景</td></tr>
+  <tr><td><code>get_tree().paused = true</code></td><td>暂停整棵树</td></tr>
+  <tr><td><code>get_tree().create_timer(1.0).timeout</code></td><td>一次性延时（可 await）</td></tr>
+  <tr><td><code>await get_tree().create_timer(2.0).timeout</code></td><td>协程式等待 2 秒</td></tr>
+  <tr><td><code>lerp(a, b, t) / Vector2.lerp()</code></td><td>线性插值（做惯性/平滑）</td></tr>
+  <tr><td><code>create_tween()</code></td><td>代码补间动画（第 10 章）</td></tr>
+  <tr><td><code>print() / push_warning()</code></td><td>输出/警告到输出面板</td></tr>
+  <tr><td><code>is_instance_valid(n)</code></td><td>节点是否还活着</td></tr>
+  <tr><td><code>call_deferred("method")</code></td><td>推迟到帧末执行（改树安全）</td></tr>
+  <tr><td><code>position / global_position</code></td><td>局部/全局坐标</td></tr>
+</table>
+</div>
+</div>
+
+<h2 class="ch" id="appB"><span class="ch-num">附录 B</span>常用节点速查</h2>
+<table class="tbl">
+  <tr><th>节点</th><th>家族</th><th>一句话职责</th></tr>
+  <tr><td><code>Node</code></td><td>基础</td><td>纯逻辑容器（Main 根节点常用）</td></tr>
+  <tr><td><code>Node2D</code></td><td>2D</td><td>有 transform 的 2D 基类（位置/旋转/缩放）</td></tr>
+  <tr><td><code>Sprite2D</code></td><td>2D</td><td>显示一张静态图</td></tr>
+  <tr><td><code>AnimatedSprite2D</code></td><td>2D</td><td>序列帧动画（行走图等）</td></tr>
+  <tr><td><code>CharacterBody2D</code></td><td>物理</td><td>代码控制的碰撞体（玩家/敌人）</td></tr>
+  <tr><td><code>RigidBody2D</code></td><td>物理</td><td>物理引擎模拟的刚体</td></tr>
+  <tr><td><code>StaticBody2D</code></td><td>物理</td><td>静态障碍（墙/地面）</td></tr>
+  <tr><td><code>Area2D</code></td><td>物理</td><td>传感器：检测重叠不阻挡</td></tr>
+  <tr><td><code>CollisionShape2D</code></td><td>物理</td><td>给物理体指定形状（必配）</td></tr>
+  <tr><td><code>TileMapLayer</code></td><td>2D</td><td>图块地图（关卡格子）</td></tr>
+  <tr><td><code>Camera2D</code></td><td>2D</td><td>视口跟随/限制</td></tr>
+  <tr><td><code>Marker2D</code></td><td>2D</td><td>占位标记点（出生点）</td></tr>
+  <tr><td><code>Control</code></td><td>UI</td><td>一切 UI 控件的基类</td></tr>
+  <tr><td><code>Label / Button</code></td><td>UI</td><td>文本 / 按钮</td></tr>
+  <tr><td><code>ProgressBar</code></td><td>UI</td><td>血条/进度</td></tr>
+  <tr><td><code>*Container</code></td><td>UI</td><td>自动排版（11.3）</td></tr>
+  <tr><td><code>CanvasLayer</code></td><td>渲染</td><td>独立绘制层（HUD 不随镜头）</td></tr>
+  <tr><td><code>Timer</code></td><td>逻辑</td><td>定时发 timeout 信号</td></tr>
+  <tr><td><code>AnimationPlayer</code></td><td>动画</td><td>时间轴动画（第 10 章）</td></tr>
+  <tr><td><code>AudioStreamPlayer(2D)</code></td><td>音频</td><td>播放声音（2D 版带空间衰减）</td></tr>
+</table>
+
+<h2 class="ch" id="appC"><span class="ch-num">附录 C</span>术语表（中英对照）</h2>
+<p>搜资料时中英混搜效率最高。输入关键词过滤：</p>
+<div class="glossbar"><input id="glossFilter" type="text" placeholder="🔍 过滤术语，如：信号 / scene / delta…"></div>
+<div id="glossList">
+<div class="g-item"><dt>节点 <span class="en">Node</span></dt><dd>Godot 最小构件单元，一个节点一种职责，可嵌套组成树。</dd></div>
+<div class="g-item"><dt>场景 <span class="en">Scene (.tscn)</span></dt><dd>保存为文件的节点子树；可嵌套复用；运行时展开成一棵树。</dd></div>
+<div class="g-item"><dt>主场景 <span class="en">Main Scene</span></dt><dd>游戏启动时加载的第一个场景，相当于 index.html。</dd></div>
+<div class="g-item"><dt>实例化 <span class="en">Instancing / instantiate()</span></dt><dd>把场景文件“new”成运行时对象的过程。</dd></div>
+<div class="g-item"><dt>信号 <span class="en">Signal</span></dt><dd>对象广播事件的机制（观察者模式）；connect 订阅，emit 发射。</dd></div>
+<div class="g-item"><dt>生命周期 <span class="en">Lifecycle</span></dt><dd>引擎自动调用的回调序列：_init → _ready → _process/_physics_process → _exit_tree。</dd></div>
+<div class="g-item"><dt>帧 / 帧率 <span class="en">Frame / FPS</span></dt><dd>游戏循环一圈/每秒圈数；渲染帧率随设备波动。</dd></div>
+<div class="g-item"><dt>物理节拍 <span class="en">Physics Tick</span></dt><dd>固定的物理时钟（默认 60Hz），与渲染帧率解耦。</dd></div>
+<div class="g-item"><dt>帧间隔 <span class="en">delta</span></dt><dd>上一帧到本帧经过的秒数；移动逻辑必须乘它以做到帧率无关。</dd></div>
+<div class="g-item"><dt>变换 <span class="en">Transform</span></dt><dd>位置+旋转+缩放的总称；子节点继承父节点的变换。</dd></div>
+<div class="g-item"><dt>局部/全局坐标 <span class="en">local / global position</span></dt><dd>相对父节点 / 相对世界原点。代码里 position 与 global_position 之分。</dd></div>
+<div class="g-item"><dt>精灵 <span class="en">Sprite</span></dt><dd>显示 2D 图片的节点（游戏里“看得见的元素”的通用叫法）。</dd></div>
+<div class="g-item"><dt>资源 <span class="en">Resource (.tres)</span></dt><dd>可共享的数据对象：纹理、材质、主题、动画、形状……可内嵌可独立成文件。</dd></div>
+<div class="g-item"><dt>预加载 <span class="en">preload / load</span></dt><dd>编译期/运行时加载资源；场景资源类型是 PackedScene。</dd></div>
+<div class="g-item"><dt>自动加载 <span class="en">Autoload / Singleton</span></dt><dd>启动时自动创建、永驻内存的全局节点，用注册名直接访问。</dd></div>
+<div class="g-item"><dt>输入映射 <span class="en">Input Map / Action</span></dt><dd>把物理按键抽象成命名动作，代码只问动作不问键。</dd></div>
+<div class="g-item"><dt>碰撞层/遮罩 <span class="en">Collision Layer / Mask</span></dt><dd>“我是谁”/“我感知谁”；探测成功需 mask∩layer 有交集。</dd></div>
+<div class="g-item"><dt>刚体/角色体/静态体 <span class="en">RigidBody / CharacterBody / StaticBody</span></dt><dd>三种物理体：引擎模拟 / 代码控制 / 永不运动。</dd></div>
+<div class="g-item"><dt>传感器 <span class="en">Area2D</span></dt><dd>只报告重叠事件、不阻挡运动的物理节点。</dd></div>
+<div class="g-item"><dt>锚点 <span class="en">Anchor</span></dt><dd>Control 相对父矩形比例定位的机制（0~1）。</dd></div>
+<div class="g-item"><dt>容器 <span class="en">Container</span></dt><dd>自动给 Control 子节点排版的 UI 节点（HBox/VBox/Grid…）。</dd></div>
+<div class="g-item"><dt>画布层 <span class="en">CanvasLayer</span></dt><dd>独立于相机的绘制层，HUD 标配。</dd></div>
+<div class="g-item"><dt>主题 <span class="en">Theme</span></dt><dd>UI 样式集合资源，可整树继承。</dd></div>
+<div class="g-item"><dt>补间 <span class="en">Tween</span></dt><dd>代码式动画：给定起止与时长，引擎插值播放。</dd></div>
+<div class="g-item"><dt>关键帧 <span class="en">Keyframe</span></dt><dd>时间轴上某个时刻的属性值快照，帧间自动插值。</dd></div>
+<div class="g-item"><dt>缓动 <span class="en">Easing / Trans</span></dt><dd>动画插值的速度曲线（先快后慢、回弹等）。</dd></div>
+<div class="g-item"><dt>图块地图 <span class="en">TileMap / TileMapLayer</span></dt><dd>用小图块拼关卡的系统（格子地图）。</dd></div>
+<div class="g-item"><dt>节点路径 <span class="en">NodePath / $ / %</span></dt><dd>按树结构定位节点的字符串；% 表示场景唯一名称。</dd></div>
+<div class="g-item"><dt>组 <span class="en">Group</span></dt><dd>给节点打标签，按标签批量查找/判断（is_in_group）。</dd></div>
+<div class="g-item"><dt>导出 <span class="en">Export / Export Templates</span></dt><dd>打包成目标平台程序；模板是各平台的无编辑器运行时。</dd></div>
+<div class="g-item"><dt>存档路径 <span class="en">user://</span></dt><dd>读写持久文件的虚拟路径（存档/设置），映射到系统用户数据目录。</dd></div>
+<div class="g-item"><dt>视口 <span class="en">Viewport</span></dt><dd>游戏画面的绘制目标区域；编辑器中央那块也是视口。</dd></div>
+</div>
+
+<h2 class="ch" id="appD"><span class="ch-num">附录 D</span>下一步：学习路线与资源</h2>
+<ol>
+  <li><b>官方教程「你的第一个 2D 游戏」</b>（Dodge the Creeps）：与本书第 8 章互为印证的官方版本，读法不同收获不同 —— <a href="https://docs.godotengine.org/zh-cn/latest/getting_started/first_2d_game/index.html" target="_blank">docs.godotengine.org</a>。</li>
+  <li><b>官方演示项目</b>：编辑器 AssetLib 里下载 2D Platformer / TPS Demo 等，用你学过的“解剖能力”（场景树 → 每个脚本）逐个读懂它们。</li>
+  <li><b>做一个属于自己的小游戏</b>：比任何教程都重要。建议题材：贪吃蛇 → 打砖块 → 平台跳跃，三个都只需要本书已有的知识。</li>
+  <li><b>进阶主题清单</b>（按需自学）：TileMapLayer 做关卡、Camera2D 与镜头跟随、存档（FileAccess + JSON）、状态机（敌人 AI）、着色器入门、3D 入门。</li>
+  <li><b>查文档的姿势</b>：docs.godotengine.org 支持中文；每个类页面有“描述、属性、方法、信号”四段；代码编辑器里 <kbd>Ctrl+点击</kbd> 类名可直接跳文档。</li>
+</ol>
+<div class="note tip" data-t="">学游戏开发最快的三件事：多拆别人的场景树、多做小游戏、多玩你做的游戏并问“这里不顺手是为什么”。祝你早日发布自己的第一款作品！</div>
+</article>
+
+<footer>
+  <p>Godot 4 完全入门 · 单文件 HTML 教程 · 所有交互演示均在本地运行，可离线阅读</p>
+  <p>基于 Godot 4.x（GDScript）编写 · 可自由修改与分发（CC0） · 配套项目源码见第 8 章</p>
+</footer>
+</main>
+
+<script>
+/* =====================================================
+   0. 基础：目录生成 / 滚动监听 / 渐入 / 复制按钮 / 高亮
+===================================================== */
+(function(){
+  var heads = Array.prototype.slice.call(document.querySelectorAll('h2.ch'));
+  var navList = document.getElementById('navList');
+  var links = [];
+  heads.forEach(function(h){
+    var chip = h.querySelector('.ch-num');
+    var chipText = chip ? chip.textContent : '';
+    var num = '';
+    var m = chipText.match(/第\s*(\d+)\s*章/); if(m) num = m[1];
+    var mA = chipText.match(/附录\s*([A-Z])/); if(mA) num = mA[1];
+    var title = h.textContent.replace(chipText, '').trim();
+    var a = document.createElement('a');
+    a.href = '#' + h.id;
+    a.innerHTML = '<span class="nav-num">' + (num || '·') + '</span><span>' + title + '</span>';
+    navList.appendChild(a);
+    links.push(a);
+  });
+  var bar = document.getElementById('progressBar');
+  var toTop = document.getElementById('toTop');
+  var ticking = false;
+  function onScroll(){
+    if(ticking) return; ticking = true;
+    requestAnimationFrame(function(){
+      ticking = false;
+      var st = window.scrollY || document.documentElement.scrollTop;
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      bar.style.width = (max > 0 ? (st / max) * 100 : 0) + '%';
+      toTop.classList.toggle('show', st > 600);
+      var cur = -1;
+      for(var i = 0; i < heads.length; i++){
+        if(heads[i].getBoundingClientRect().top <= 140) cur = i;
+      }
+      links.forEach(function(a, i){ a.classList.toggle('active', i === cur); });
+    });
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+  toTop.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+  var menuBtn = document.getElementById('menuBtn');
+  var sidebar = document.getElementById('sidebar');
+  menuBtn.addEventListener('click', function(){ sidebar.classList.toggle('open'); });
+  navList.addEventListener('click', function(e){
+    if(e.target.closest('a') && window.innerWidth <= 960) sidebar.classList.remove('open');
+  });
+  var io = new IntersectionObserver(function(es){
+    es.forEach(function(en){ if(en.isIntersecting){ en.target.classList.add('in'); io.unobserve(en.target); } });
+  }, {threshold: 0.06});
+  document.querySelectorAll('.reveal').forEach(function(el){ io.observe(el); });
+})();
+
+/* ---------- GDScript 语法高亮（仅处理纯文本代码块） ---------- */
+(function(){
+  var gdRe = /(#[^\n]*)|(;[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|(@[A-Za-z_]\w*)|\b(func|var|const|extends|class_name|signal|enum|static|if|elif|else|for|while|match|return|break|continue|pass|await|in|is|as|not|and|or|true|false|null|self|super|void|breakpoint|preload|assert)\b|\b(Vector2|Vector2i|Vector3|Color|Transform2D|String|Array|Dictionary|int|float|bool|Node|Node2D|Node3D|Control|CharacterBody2D|RigidBody2D|StaticBody2D|AnimatableBody2D|Area2D|CollisionShape2D|Sprite2D|AnimatedSprite2D|Label|Button|PanelContainer|VBoxContainer|HBoxContainer|GridContainer|CenterContainer|MarginContainer|ScrollContainer|Timer|PackedScene|SceneTree|CanvasLayer|AnimationPlayer|AudioStreamPlayer|AudioStreamPlayer2D|Tween|Input|Engine|GameState|Player|Enemy|Marker2D|TileMapLayer|ProgressBar|LineEdit|TextureRect)\b|(\b\d[\d_]*(?:\.\d+)?\b)/g;
+  function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function hl(src){
+    var out = '', last = 0, m;
+    gdRe.lastIndex = 0;
+    while((m = gdRe.exec(src)) !== null){
+      out += esc(src.slice(last, m.index));
+      var cls = (m[1] || m[2]) ? 'tok-com' : m[3] ? 'tok-str' : m[4] ? 'tok-anno' : m[5] ? 'tok-kw' : m[6] ? 'tok-cls' : 'tok-num';
+      out += '<span class="' + cls + '">' + esc(m[0]) + '</span>';
+      last = m.index + m[0].length;
+    }
+    return out + esc(src.slice(last));
+  }
+  document.querySelectorAll('code.gd').forEach(function(el){
+    if(el.children.length > 0) return;
+    el.innerHTML = hl(el.textContent);
+  });
+  document.querySelectorAll('.copy-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var code = btn.closest('.codeblock').querySelector('code');
+      var txt = code.innerText;
+      function done(){ btn.textContent = '已复制 ✓'; setTimeout(function(){ btn.textContent = '复制'; }, 1300); }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(done, function(){ fallback(); });
+      } else fallback();
+      function fallback(){
+        var ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        try{ document.execCommand('copy'); done(); }catch(e){}
+        document.body.removeChild(ta);
+      }
+    });
+  });
+})();
+
+/* ---------- 通用标签页 ---------- */
+document.querySelectorAll('.tabs').forEach(function(tabs){
+  var btns = tabs.querySelectorAll('.tab-btns button');
+  var panes = tabs.querySelectorAll('.tab-pane');
+  btns.forEach(function(b){
+    b.addEventListener('click', function(){
+      btns.forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      panes.forEach(function(p){ p.classList.toggle('on', p.id === b.dataset.tab); });
+    });
+  });
+});
+
+/* =====================================================
+   1. 演示 3-1：坦克与炮塔 —— transform 继承
+===================================================== */
+try{
+(function(){
+  var bodyG = document.getElementById('tankBodyG');
+  var vis = document.getElementById('tankVis');
+  var turret = document.getElementById('turretG');
+  var ghost = document.getElementById('turretGhost');
+  var globalEl = document.getElementById('tankGlobal');
+  var playBtn = document.getElementById('tankPlay');
+  var detach = document.getElementById('turretDetach');
+  if(!bodyG) return;
+  var t = 0, playing = false, last = 0, frozen = null;
+  function frame(now){
+    var dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
+    if(playing) t += dt;
+    var bx = 320 + 190 * Math.sin(t * 0.5);
+    var brot = 8 * Math.sin(t * 1.1);
+    var trot = -30 * Math.sin(t * 1.7);
+    var th = brot * Math.PI / 180;
+    bodyG.setAttribute('transform', 'translate(' + bx.toFixed(1) + ',238)');
+    vis.setAttribute('transform', 'rotate(' + brot.toFixed(1) + ')');
+    if(detach.checked){
+      if(frozen === null) frozen = {x: bx + 20 * Math.sin(th), y: 238 - 20 * Math.cos(th)};
+      turret.setAttribute('transform', 'translate(' + frozen.x.toFixed(1) + ',' + frozen.y.toFixed(1) + ') rotate(' + trot.toFixed(1) + ')');
+      var mx = bx + 20 * Math.sin(th), my = 238 - 20 * Math.cos(th);
+      ghost.setAttribute('cx', mx.toFixed(1)); ghost.setAttribute('cy', my.toFixed(1));
+      ghost.setAttribute('opacity', '0.9');
+      globalEl.textContent = '(' + frozen.x.toFixed(0) + ', ' + frozen.y.toFixed(0) + ') ← 已冻结，不再随车身变化';
+    } else {
+      frozen = null;
+      ghost.setAttribute('opacity', '0');
+      turret.setAttribute('transform', 'translate(0,-20) rotate(' + trot.toFixed(1) + ')');
+      var gx = bx + 20 * Math.sin(th), gy = 238 - 20 * Math.cos(th);
+      globalEl.textContent = '(' + gx.toFixed(0) + ', ' + gy.toFixed(0) + ')';
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  playBtn.addEventListener('click', function(){
+    playing = !playing;
+    playBtn.textContent = playing ? '⏸ 暂停' : '▶ 播放';
+  });
+  detach.addEventListener('change', function(){ frozen = null; });
+})();
+}catch(e){ console.error('tank demo', e); }
+
+/* =====================================================
+   2. 演示 3-2：节点图鉴
+===================================================== */
+try{
+(function(){
+  var treeEl = document.getElementById('nodeTree');
+  var infoEl = document.getElementById('nodeInfo');
+  if(!treeEl) return;
+  var D = [
+    ['Node','base',0,'一切节点的祖先：只有“树结构”能力（父子、信号、分组），没有位置和画面。','纯逻辑节点，如主场景根节点 Main、游戏管理器。'],
+    ['Node2D','2d',1,'2D 世界基类：拥有 position / rotation / scale，可以被绘制和碰撞。','一切 2D 游戏对象的根基。'],
+    ['Sprite2D','2d',2,'显示一张静态图片（texture 属性）。','角色立绘、道具、背景图。'],
+    ['AnimatedSprite2D','2d',2,'播放序列帧动画（SpriteFrames 资源，含多段动画）。','角色的待机/行走/攻击帧动画。'],
+    ['CharacterBody2D','phys',2,'由代码控制移动的碰撞体，配合 velocity + move_and_slide()。','玩家、敌人、NPC——2D 游戏主力节点。'],
+    ['RigidBody2D','phys',2,'运动完全交给物理引擎模拟（重力、碰撞反弹），代码施加力/冲量。','掉落的箱子、弹球、破坏碎片。'],
+    ['StaticBody2D','phys',2,'永不运动的碰撞体，作为障碍存在。','墙、地面、固定平台（会动的用 AnimatableBody2D）。'],
+    ['Area2D','phys',2,'传感器：检测重叠并发出 body_entered 等信号，但不阻挡任何物体。','金币、拾取物、伤害判定区、警戒范围。'],
+    ['CollisionShape2D','phys',2,'给父级物理体指定碰撞形状（本身无形状，需在 Shape 属性里选）。','CharacterBody2D/Area2D 等的必备子节点。'],
+    ['TileMapLayer','2d',2,'用图块（Tile）拼出大型关卡地图，自动管理绘制与碰撞。','平台跳跃关卡、俯视地图。'],
+    ['Camera2D','2d',2,'决定屏幕显示世界的哪一部分，可跟随、限制边界。','卷轴/俯视游戏的镜头。'],
+    ['Marker2D','2d',2,'只有位置的占位标记点。','出生点、巡逻路径点。'],
+    ['Control','ctrl',1,'一切 UI 控件基类：用锚点+偏移+最小尺寸定位，不使用自由坐标。','所有界面元素的根基。'],
+    ['Label','ctrl',2,'显示一段文本。','得分、提示、对话。'],
+    ['Button','ctrl',2,'可点击按钮，点击时发出 pressed 信号。','开始游戏、再来一局、设置项。'],
+    ['PanelContainer','ctrl',2,'自带背景面板的容器，内部自动排版。','结算面板、对话框底板。'],
+    ['VBoxContainer','ctrl',2,'把子控件竖直排列。','菜单列表、属性栏。'],
+    ['HBoxContainer','ctrl',2,'把子控件水平排列。','工具栏、头像+血条组合。'],
+    ['GridContainer','ctrl',2,'固定列数的网格布局。','背包格子、设置页。'],
+    ['ProgressBar','ctrl',2,'显示 0~100 的进度/血量条。','血条、加载进度。'],
+    ['LineEdit','ctrl',2,'单行文本输入框。','玩家取名、聊天输入。'],
+    ['Node3D','3d',1,'3D 世界基类：position/rotation/scale 的三维版本。','一切 3D 内容的根基。'],
+    ['MeshInstance3D','3d',2,'显示一个三维网格模型。','3D 场景里的模型。'],
+    ['Camera3D','3d',2,'3D 视角的眼睛（透视/正交）。','3D 游戏镜头。'],
+    ['DirectionalLight3D','3d',2,'平行光（模拟太阳）。','3D 场景照明。'],
+    ['CanvasLayer','base',1,'独立的绘制层：里面的内容不随相机移动、永远画在游戏层之上。','HUD、暂停菜单（第 8 章的 UI 层）。'],
+    ['Timer','base',1,'计时器：到点发出 timeout 信号，支持循环/单次。','刷怪节奏、冷却时间。'],
+    ['AnimationPlayer','anim',1,'时间轴动画播放器：多轨道驱动任意属性或调用方法。','演出、复杂多对象动画。'],
+    ['AudioStreamPlayer','audio',1,'播放音频（非空间）。','BGM、按钮音效。'],
+    ['AudioStreamPlayer2D','audio',2,'带 2D 空间衰减的音频（距离越远越轻）。','环境音、定位音效。']
+  ];
+  var colors = {base:'#a2aab6','2d':'#699ce8','3d':'#57b3a0',ctrl:'#e35db4',phys:'#ff9457',audio:'#59c8d8',anim:'#c9a2ff'};
+  var famName = {base:'基础 / 逻辑','2d':'2D 家族','3d':'3D 家族',ctrl:'UI 家族（Control）',phys:'物理相关',audio:'音频',anim:'动画'};
+  D.forEach(function(item, i){
+    var row = document.createElement('div');
+    row.style.paddingLeft = (item[2] * 18) + 'px';
+    row.style.cursor = 'pointer';
+    row.style.borderRadius = '6px';
+    row.innerHTML = '<span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:' + colors[item[1]] + ';margin-right:7px"></span>' + item[0];
+    row.addEventListener('mouseenter', function(){ row.style.background = 'var(--panel2)'; });
+    row.addEventListener('mouseleave', function(){ if(!row.classList.contains('sel')) row.style.background = ''; });
+    row.addEventListener('click', function(){
+      treeEl.querySelectorAll('.sel').forEach(function(x){ x.classList.remove('sel'); x.style.background = ''; });
+      row.classList.add('sel'); row.style.background = 'var(--panel2)';
+      infoEl.innerHTML = '<span class="chip on" style="font-size:12px">' + famName[item[1]] + '</span> <b style="font-family:var(--mono);color:' + colors[item[1]] + ';font-size:16px">' + item[0] + '</b>' +
+        '<p style="margin:10px 0 4px"><b>职责：</b>' + item[3] + '</p><p style="margin:4px 0"><b>典型用途：</b>' + item[4] + '</p>';
+    });
+    treeEl.appendChild(row);
+  });
+})();
+}catch(e){ console.error('node explorer', e); }
+
+/* =====================================================
+   3. 演示 4-1：delta 时间演示
+===================================================== */
+try{
+(function(){
+  var cv = document.getElementById('deltaCanvas');
+  if(!cv) return;
+  var ctx = cv.getContext('2d');
+  var res = document.getElementById('deltaResult');
+  var FINISH = 650;
+  var fps = 60, running = false, acc = 0, simT = 0, ax = 50, bx = 50, ta = null, tb = null, last = 0;
+  function rr(x, y, w, h, r){
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function reset(){ acc = 0; simT = 0; ax = bx = 50; ta = tb = null; }
+  function step(dt){
+    simT += dt;
+    ax += 8;
+    bx += 480 * dt;
+    if(ta === null && ax >= FINISH - 17) ta = simT;
+    if(tb === null && bx >= FINISH - 17) tb = simT;
+  }
+  function draw(){
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#10131a'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = '#2a3142'; ctx.setLineDash([6, 6]);
+    [90, 150].forEach(function(y){ ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(700, y); ctx.stroke(); });
+    ctx.setLineDash([]);
+    /* 终点线 */
+    ctx.fillStyle = '#3a4657';
+    for(var i = 0; i < 8; i++){ ctx.fillRect(FINISH, 34 + i * 16, 8, 8); ctx.fillRect(FINISH + 8, 42 + i * 16, 8, 8); }
+    ctx.fillStyle = '#6b7688'; ctx.font = '12px monospace';
+    ctx.fillText('每帧固定 8px（❌ 与帧率绑定）', 24, 74);
+    ctx.fillText('480 × delta px/s（✅ 恒定速度）', 24, 134);
+    ctx.fillStyle = '#478cbf'; rr(ax - 17, 56, 34, 18, 5); ctx.fill();
+    ctx.fillStyle = '#ff9457'; rr(bx - 17, 116, 34, 18, 5); ctx.fill();
+    ctx.fillStyle = '#eef2f7'; ctx.font = 'bold 13px monospace';
+    ctx.fillText('模拟 ' + fps + ' fps · 已进行 ' + simT.toFixed(2) + 's', 560, 24);
+    if(ta !== null){ ctx.fillStyle = '#66b1ff'; ctx.font = '12px monospace'; ctx.fillText('用时 ' + ta.toFixed(2) + 's', FINISH - 90, 76); }
+    if(tb !== null){ ctx.fillStyle = '#66b1ff'; ctx.font = '12px monospace'; ctx.fillText('用时 ' + tb.toFixed(2) + 's', FINISH - 90, 136); }
+  }
+  function loop(now){
+    var real = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if(running){
+      acc += real;
+      var fl = 1 / fps, guard = 0;
+      while(acc >= fl && guard < 10){ acc -= fl; step(fl); guard++; }
+      if(ta !== null && tb !== null){
+        running = false;
+        var html = '结果（模拟 <b style="color:var(--accent2)">' + fps + ' fps</b>）：固定步长车用时 <b style="color:var(--warn)">' + ta.toFixed(2) + 's</b>（实际速度 = 8 × ' + fps + ' = <b style="color:var(--warn)">' + (8 * fps) + ' px/s</b>）';
+        if(fps === 60){
+          html += '，恰好与 delta 车持平——所以只在 60fps 开发机上测试，永远发现不了这个 bug';
+        } else {
+          var ratio = fps > 60 ? (8 * fps / 480).toFixed(1) : (480 / (8 * fps)).toFixed(2);
+          html += '，是 delta 车的 <b style="color:var(--bad)">' + ratio + ' 倍</b>；delta 车用时 <b style="color:var(--ok)">' + tb.toFixed(2) + 's</b>（永远 480 px/s）';
+        }
+        res.innerHTML = html;
+      }
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+  document.querySelectorAll('.fpsBtn').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.fpsBtn').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      fps = parseInt(b.dataset.fps, 10);
+      reset(); running = false;
+      res.innerHTML = '帧率已切到 ' + fps + ' fps。按 ▶ 开始观察两车的速度差异。';
+    });
+  });
+  document.getElementById('deltaStart').addEventListener('click', function(){ reset(); running = true; });
+  requestAnimationFrame(loop);
+})();
+}catch(e){ console.error('delta demo', e); }
+
+/* =====================================================
+   4. 演示 5-1：信号流
+===================================================== */
+try{
+(function(){
+  var btn = document.getElementById('sigBtn');
+  var dot = document.getElementById('sigDot');
+  var status = document.getElementById('sigStatus');
+  var scoreEl = document.getElementById('sigScore');
+  var dcb = document.getElementById('sigDisconnect');
+  var pBox = document.getElementById('sigPlayerBox');
+  var hBox = document.getElementById('sigHudBox');
+  if(!btn) return;
+  var score = 0, busy = false;
+  function flash(g){
+    var r = g.querySelector('rect');
+    var old = r.getAttribute('stroke');
+    r.setAttribute('stroke', '#66b1ff'); r.setAttribute('stroke-width', '4');
+    setTimeout(function(){ r.setAttribute('stroke', old); r.setAttribute('stroke-width', '1.5'); }, 450);
+  }
+  function moveDot(x1, y1, x2, y2, dur, done){
+    var st = performance.now();
+    (function f(now){
+      var p = Math.min(1, (now - st) / dur);
+      dot.setAttribute('cx', x1 + (x2 - x1) * p);
+      dot.setAttribute('cy', y1 + (y2 - y1) * p);
+      dot.setAttribute('opacity', p < 0.08 ? p * 12.5 : p > 0.92 ? (1 - p) * 12.5 : 1);
+      if(p < 1) requestAnimationFrame(f);
+      else { dot.setAttribute('opacity', 0); done(); }
+    })(st);
+  }
+  btn.addEventListener('click', function(){
+    if(busy) return; busy = true;
+    if(dcb.checked){
+      status.textContent = '① pressed 已发射 → Player 收到 → score_changed.emit(1) →【无接收者，HUD 不更新】';
+      moveDot(150, 180, 150, 130, 550, function(){
+        flash(pBox);
+        setTimeout(function(){ busy = false; }, 250);
+      });
+    } else {
+      status.textContent = '① pressed → Player 回调 → ② score_changed(1) → HUD 更新 ✔（同步完成）';
+      moveDot(150, 180, 150, 130, 550, function(){
+        flash(pBox);
+        setTimeout(function(){
+          moveDot(260, 83, 426, 83, 650, function(){
+            flash(hBox);
+            score++; scoreEl.textContent = score;
+            busy = false;
+          });
+        }, 220);
+      });
+    }
+  });
+})();
+}catch(e){ console.error('signal demo', e); }
+
+/* =====================================================
+   5. 演示 9-1：碰撞层矩阵
+===================================================== */
+try{
+(function(){
+  var selA = document.getElementById('layerA');
+  var selB = document.getElementById('layerB');
+  var chips = document.getElementById('layerChips');
+  var verdict = document.getElementById('layerVerdict');
+  if(!selA) return;
+  var OBJ = {
+    player: {name:'玩家 CharacterBody2D', type:'body', layer:[1], mask:[1,3]},
+    enemy:  {name:'敌人 Area2D',         type:'area', layer:[2], mask:[1]},
+    coin:   {name:'金币 Area2D',         type:'area', layer:[4], mask:[1]},
+    wall:   {name:'墙壁 StaticBody2D',   type:'body', layer:[3], mask:[]}
+  };
+  function chipsOf(o){
+    var fmt = function(arr){ return arr.length ? arr.map(function(n){ return '<span class="chip on">' + n + '</span>'; }).join('') : '<span class="chip">（空）</span>'; };
+    return '<b style="color:var(--text)">' + o.name + '</b>：Layer ' + fmt(o.layer) + '　Mask ' + fmt(o.mask);
+  }
+  function has(list, n){ return list.indexOf(n) >= 0; }
+  function update(){
+    var A = OBJ[selA.value], B = OBJ[selB.value];
+    chips.innerHTML = chipsOf(A) + '<br>' + chipsOf(B);
+    if(selA.value === selB.value){ verdict.innerHTML = '<span class="v mid">请选择两个不同的对象。</span>'; return; }
+    var html = [];
+    function line(ok, text){ html.push('<div><span class="v ' + (ok ? 'ok' : 'no') + '">' + (ok ? '✔' : '✘') + '</span>　' + text + '</div>'); }
+    var aSense = A.type === 'area' && B.type !== 'area' ? has(A.mask, B.layer[0]) || B.layer.some(function(l){ return has(A.mask, l); }) : false;
+    if(A.type === 'area' && B.type !== 'area'){
+      var ok = B.layer.some(function(l){ return has(A.mask, l); });
+      line(ok, '<b>' + A.name + '</b> 能感知 <b>' + B.name + '</b>' + (ok ? '：A 的 Mask 与 B 的 Layer 有交集 → body_entered 触发' : '：A 的 Mask 与 B 的 Layer 无交集'));
+    }
+    if(B.type === 'area' && A.type !== 'area'){
+      var ok2 = A.layer.some(function(l){ return has(B.mask, l); });
+      line(ok2, '<b>' + B.name + '</b> 能感知 <b>' + A.name + '</b>' + (ok2 ? '：B 的 Mask 与 A 的 Layer 有交集 → body_entered 触发' : '：B 的 Mask 与 A 的 Layer 无交集'));
+    }
+    if(A.type === 'area' && B.type === 'area'){
+      var a3 = B.layer.some(function(l){ return has(A.mask, l); });
+      var b3 = A.layer.some(function(l){ return has(B.mask, l); });
+      line(a3, '<b>' + A.name + '</b> 能感知 <b>' + B.name + '</b>（area_entered）');
+      line(b3, '<b>' + B.name + '</b> 能感知 <b>' + A.name + '</b>（area_entered）');
+    }
+    if(A.type === 'body' && B.type === 'body'){
+      var ab = B.layer.some(function(l){ return has(A.mask, l); });
+      var ba = A.layer.some(function(l){ return has(B.mask, l); });
+      line(ab && ba, '实体碰撞（互相阻挡）：需要 A.Mask ∩ B.Layer 且 B.Mask ∩ A.Layer 同时非空');
+    }
+    if((A.type === 'body' && B.type === 'area') || (A.type === 'area' && B.type === 'area')){
+      /* area 之间 / body 对 area 的说明已在上方列出 */
+    } else if(A.type === 'body' || B.type === 'body'){
+      line(false, '实体碰撞不发生：物理体只会被“含自己 Layer 在 Mask 里”的其他物理体阻挡（传感器永不阻挡）');
+    }
+    verdict.innerHTML = html.join('');
+  }
+  selA.addEventListener('change', update);
+  selB.addEventListener('change', update);
+  update();
+})();
+}catch(e){ console.error('layer demo', e); }
+
+/* =====================================================
+   6. 演示 10-1：缓动曲线画廊
+===================================================== */
+try{
+(function(){
+  var grid = document.getElementById('easeGrid');
+  if(!grid) return;
+  var FNS = {
+    linear:    function(t){ return t; },
+    sineInOut: function(t){ return -(Math.cos(Math.PI * t) - 1) / 2; },
+    quadOut:   function(t){ return 1 - (1 - t) * (1 - t); },
+    cubicOut:  function(t){ return 1 - Math.pow(1 - t, 3); },
+    backOut:   function(t){ var c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); },
+    bounceOut: function(t){
+      var n1 = 7.5625, d1 = 2.75;
+      if(t < 1 / d1) return n1 * t * t;
+      else if(t < 2 / d1) return n1 * (t -= 1.5 / d1) * t + 0.75;
+      else if(t < 2.5 / d1) return n1 * (t -= 2.25 / d1) * t + 0.9375;
+      else return n1 * (t -= 2.625 / d1) * t + 0.984375;
+    }
+  };
+  var items = [
+    ['linear', 'linear（匀速·机械）'],
+    ['sineInOut', 'sine in-out（两头慢）'],
+    ['quadOut', 'quad out（渐缓）'],
+    ['cubicOut', 'cubic out（更渐缓）'],
+    ['backOut', 'back out（回拉）'],
+    ['bounceOut', 'bounce out（落地弹）']
+  ];
+  var canvases = [];
+  items.forEach(function(it){
+    var cell = document.createElement('div');
+    cell.innerHTML = '<canvas width="150" height="90" style="width:100%;max-width:150px"></canvas><div style="font-size:12px;color:var(--muted);text-align:center;margin-top:4px">' + it[1] + '</div>';
+    grid.appendChild(cell);
+    canvases.push({fn: FNS[it[0]], ctx: cell.querySelector('canvas').getContext('2d')});
+  });
+  var DUR = 1.15, t0 = null;
+  function drawAll(p){
+    canvases.forEach(function(c){
+      var ctx = c.ctx;
+      ctx.clearRect(0, 0, 150, 90);
+      ctx.strokeStyle = '#2a3142';
+      ctx.beginPath(); ctx.moveTo(15, 74); ctx.lineTo(135, 74); ctx.stroke();
+      ctx.strokeStyle = 'rgba(102,177,255,.35)';
+      ctx.beginPath();
+      for(var i = 0; i <= 40; i++){
+        var x = 15 + 120 * i / 40;
+        var y = 74 - 46 * c.fn(i / 40);
+        if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      var e = c.fn(Math.min(1, p));
+      ctx.fillStyle = '#66b1ff';
+      ctx.beginPath(); ctx.arc(15 + 120 * e, 74 - 5, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#66b1ff'; ctx.beginPath(); ctx.moveTo(15 + 120 * e, 74); ctx.lineTo(15 + 120 * e, 74 - 11); ctx.stroke();
+    });
+  }
+  function loop(now){
+    if(t0 === null){ t0 = now; }
+    var p = (now - t0) / 1000 / DUR;
+    if(p >= 1){ drawAll(1); t0 = null; return; }
+    drawAll(p);
+    requestAnimationFrame(loop);
+  }
+  drawAll(0);
+  document.getElementById('easeReplay').addEventListener('click', function(){
+    if(t0 === null){ t0 = null; requestAnimationFrame(function(now){ t0 = now; requestAnimationFrame(loop); }); }
+  });
+})();
+}catch(e){ console.error('ease demo', e); }
+
+/* =====================================================
+   7. 演示 11-1：锚点
+===================================================== */
+try{
+(function(){
+  var box = document.getElementById('anchorBox');
+  var ctl = document.getElementById('anchorCtl');
+  var read = document.getElementById('anchorRead');
+  var handle = document.getElementById('anchorResize');
+  if(!box) return;
+  var ax = 0, ay = 0;
+  function apply(){
+    ctl.style.left = (ax * 100) + '%';
+    ctl.style.top = (ay * 100) + '%';
+    ctl.style.transform = 'translate(' + (-ax * 100) + '%,' + (-ay * 100) + '%)';
+    read.innerHTML = 'anchor = (' + ax + ', ' + ay + ')　offset_left = 0，offset_top = 0　　≈ CSS：<code>left:' + (ax * 100) + '%; top:' + (ay * 100) + '%; translate(-' + (ax * 100) + '%,-' + (ay * 100) + '%)</code>';
+  }
+  document.querySelectorAll('.anchorBtn').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.anchorBtn').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      ax = parseFloat(b.dataset.ax); ay = parseFloat(b.dataset.ay);
+      apply();
+    });
+  });
+  var dragging = false, sx = 0, sy = 0, sw = 0, sh = 0;
+  handle.addEventListener('pointerdown', function(e){
+    dragging = true; sx = e.clientX; sy = e.clientY; sw = box.offsetWidth; sh = box.offsetHeight;
+    handle.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  handle.addEventListener('pointermove', function(e){
+    if(!dragging) return;
+    box.style.width = Math.max(320, sw + e.clientX - sx) + 'px';
+    box.style.height = Math.max(220, sh + e.clientY - sy) + 'px';
+  });
+  handle.addEventListener('pointerup', function(){ dragging = false; });
+  apply();
+})();
+}catch(e){ console.error('anchor demo', e); }
+
+/* =====================================================
+   8. 演示 11-2：容器布局
+===================================================== */
+try{
+(function(){
+  var preview = document.getElementById('ctPreview');
+  if(!preview) return;
+  var MODES = {
+    hbox:   function(s){ s.display = 'flex'; s.flexDirection = 'row'; s.gridTemplateColumns = ''; s.padding = '10px'; },
+    vbox:   function(s){ s.display = 'flex'; s.flexDirection = 'column'; s.gridTemplateColumns = ''; s.padding = '10px'; },
+    grid:   function(s){ s.display = 'grid'; s.gridTemplateColumns = '1fr 1fr'; s.flexDirection = ''; s.padding = '10px'; },
+    center: function(s){ s.display = 'flex'; s.flexDirection = ''; s.gridTemplateColumns = ''; s.padding = '10px'; s.alignItems = 'center'; s.justifyContent = 'center'; },
+    margin: function(s){ s.display = 'flex'; s.flexDirection = 'column'; s.gridTemplateColumns = ''; s.padding = '22px'; }
+  };
+  document.querySelectorAll('.ctBtn').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.ctBtn').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      var s = preview.style;
+      s.alignItems = ''; s.justifyContent = '';
+      MODES[b.dataset.ct](s);
+    });
+  });
+})();
+}catch(e){ console.error('container demo', e); }
+
+/* =====================================================
+   9. 词汇表过滤
+===================================================== */
+try{
+(function(){
+  var input = document.getElementById('glossFilter');
+  if(!input) return;
+  var items = Array.prototype.slice.call(document.querySelectorAll('#glossList .g-item'));
+  input.addEventListener('input', function(){
+    var q = input.value.trim().toLowerCase();
+    items.forEach(function(it){
+      it.style.display = (!q || it.textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
+    });
+  });
+})();
+}catch(e){ console.error('glossary', e); }
+
+/* =====================================================
+   10. 第 8 章试玩：躲避方块（与教程代码逻辑一致）
+===================================================== */
+try{
+(function(){
+  var cv = document.getElementById('gameCanvas');
+  if(!cv) return;
+  var ctx = cv.getContext('2d');
+  var scoreEl = document.getElementById('gameScore');
+  var overEl = document.getElementById('gameOver');
+  var goScore = document.getElementById('goScore');
+  var W = cv.width, H = cv.height;
+  var P = {w: 30, h: 30, x: W / 2 - 15, y: H - 48};
+  var enemies = [], score = 0, playing = false, acc = 0, interval = 0.9;
+  var keys = {}, pointerOn = false, pointerX = null, last = 0;
+  function rr(x, y, w, h, r){
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function reset(){
+    enemies = []; score = 0; acc = 0; interval = 0.9;
+    P.x = W / 2 - 15;
+    playing = true;
+    overEl.style.display = 'none';
+    scoreEl.textContent = '0';
+  }
+  function gameOver(){
+    playing = false;
+    goScore.textContent = score;
+    overEl.style.display = 'flex';
+  }
+  function step(dt){
+    var dir = ((keys['arrowright'] || keys['d']) ? 1 : 0) - ((keys['arrowleft'] || keys['a']) ? 1 : 0);
+    P.x += dir * 340 * dt;
+    if(pointerOn && pointerX !== null){
+      var dx = pointerX - (P.x + P.w / 2);
+      var stepx = Math.max(-340 * dt, Math.min(340 * dt, dx));
+      P.x += stepx;
+    }
+    P.x = Math.max(0, Math.min(W - P.w, P.x));
+    acc += dt;
+    if(acc >= interval){ acc -= interval; enemies.push({x: 15 + Math.random() * (W - 56), y: -30, s: 260}); }
+    for(var i = enemies.length - 1; i >= 0; i--){
+      var e = enemies[i];
+      e.y += e.s * dt;
+      if(e.y > H + 10){
+        enemies.splice(i, 1);
+        score++;
+        scoreEl.textContent = score;
+        interval = Math.max(0.3, 0.9 - score * 0.02);
+        continue;
+      }
+      if(P.x < e.x + 26 && P.x + P.w > e.x && P.y < e.y + 26 && P.y + P.h > e.y){ gameOver(); return; }
+    }
+  }
+  function draw(){
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#10131a'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,.04)';
+    for(var gx = 0; gx < W; gx += 60){ ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+    for(var gy = 0; gy < H; gy += 60){ ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+    ctx.fillStyle = '#ff9457';
+    enemies.forEach(function(e){ rr(e.x, e.y, 26, 26, 5); ctx.fill(); });
+    ctx.fillStyle = '#478cbf'; rr(P.x, P.y, P.w, P.h, 6); ctx.fill();
+    ctx.strokeStyle = '#66b1ff'; ctx.stroke();
+    ctx.fillStyle = '#c9d1dc'; ctx.font = '14px monospace';
+    ctx.fillText('得分 ' + score, 14, 24);
+  }
+  function loop(now){
+    var dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
+    if(playing) step(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  window.addEventListener('keydown', function(e){
+    var k = e.key.toLowerCase();
+    if(k === 'arrowleft' || k === 'arrowright' || k === 'arrowup' || k === 'arrowdown' || k === ' ') e.preventDefault();
+    keys[k] = true;
+    if(!playing && (k === 'r' || k === 'enter')) reset();
+  });
+  window.addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
+  window.addEventListener('blur', function(){ keys = {}; });
+  cv.addEventListener('pointerdown', function(e){
+    pointerOn = true;
+    var r = cv.getBoundingClientRect();
+    pointerX = (e.clientX - r.left) * W / r.width;
+  });
+  cv.addEventListener('pointermove', function(e){
+    if(!pointerOn) return;
+    var r = cv.getBoundingClientRect();
+    pointerX = (e.clientX - r.left) * W / r.width;
+  });
+  window.addEventListener('pointerup', function(){ pointerOn = false; });
+  document.getElementById('goRestart').addEventListener('click', reset);
+  reset();
+  requestAnimationFrame(loop);
+})();
+}catch(e){ console.error('game', e); }
+</script>
+</body>
+</html>

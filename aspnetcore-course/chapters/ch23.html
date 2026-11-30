@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 23 章 会话 · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch23" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#c2402a"></span>第 5 篇 · 中间件</span>
+    <h1><span class="chnum" style="background:#c2402a">23</span>会话</h1>
+    <p class="lede">HTTP 无状态，会话用“一个 Cookie + 一份服务端存储”把多个请求串成“同一个人的访问语境”。本章拆解 ISession 的读写接口、DistributedSession 的实现（基于 IDistributedCache）、以及 SessionMiddleware 的完整工作流程。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P803–814</span><span class="chip">#ISession</span><span class="chip">#DistributedSession</span><span class="chip">#SessionMiddleware</span></div>
+  </div>
+
+  <h2 id="s231"><span class="sec-no">23.1</span>利用会话保留“语境”</h2>
+  <pre><code class="lang-cs">builder.Services.AddSession(o =&gt;       // SessionOptions
+{
+    o.IdleTimeout = TimeSpan.FromMinutes(20);      // 滑动过期：20 分钟无访问即失效
+    o.Cookie.HttpOnly = true;
+    o.Cookie.IsEssential = true;                   // GDPR 模式下也能写入
+});
+
+app.UseSession();                                   // 必须在路由/MVC 之前
+
+app.MapGet("/cart/add", (HttpContext ctx, string item) =&gt; {
+    var cart = ctx.Session.GetString("cart") ?? "";
+    ctx.Session.SetString("cart", cart + "," + item);
+    return "已加入";
+});
+app.MapGet("/cart", (HttpContext ctx) =&gt; ctx.Session.GetString("cart") ?? "空");
+app.MapGet("/count", (HttpContext ctx) =&gt; ctx.Session.GetInt32("visits")?.ToString() ?? "0");
+ctx.Session.SetInt32("visits", (ctx.Session.GetInt32("visits") ?? 0) + 1);</code></pre>
+  <ul class="face">
+    <li>ISession 只支持 byte/string/int 四类基本操作（Set/Get/Remove/Clear + TryGetValue），复杂数据自行 JSON 序列化。</li>
+    <li><b>查看存储的会话状态</b>：演示中用 Redis CLI <code>KEYS *sess*</code> / <code>GET 键</code> 能看到——会话数据以“加密的键值集合”存储（数据由 Data Protection 保护，键名可读）。</li>
+    <li><b>查看 Cookie</b>：浏览器仅持有 <code>.AspNetCore.Session</code> 一个 Cookie（HttpOnly），值为会话 Id；数据本身完全在服务端。</li>
+  </ul>
+
+  <h2 id="s232"><span class="sec-no">23.2</span>会话状态的读/写</h2>
+  <h3>23.2.1 ISession 接口</h3>
+  <pre><code class="lang-cs">public interface ISession
+{
+    string Id { get; }
+    bool IsAvailable { get; }                       // 是否已成功加载
+    IEnumerable&lt;string&gt; Keys { get; }
+    bool TryGetValue(string key, out byte[]? value);
+    void Set(string key, byte[] value);
+    void Remove(string key);
+    void Clear();
+    Task LoadAsync(CancellationToken ct = default);  // 惰性加载入口
+}</code></pre>
+  <h3>23.2.2 DistributedSession 的实现要点</h3>
+  <ul class="face">
+    <li><b>内存态 + 批量提交</b>：读取时整包 Load（从 IDistributedCache 拉取并反序列化），修改只记在内存字典，响应阶段（OnStarting）一次性序列化写回。</li>
+    <li>数据格式：自定义二进制帧（key、value、type 依次打包），整体经 Data Protection 加密。</li>
+    <li><b>每请求一次往返</b>：这是 Session 的性能特征——避免在会话里放大对象。</li>
+  </ul>
+  <h3>23.2.3 ISessionStore</h3>
+  <pre><code class="lang-cs">public interface ISessionStore
+{
+    ISession Create(string sessionKey, TimeSpan idleTimeout, TimeSpan expiredTimeout,
+        Func&lt;bool&gt; tryEstablishSession, bool isNewSessionKey);
+}
+// 框架默认实现 DistributedSessionStore（背后是 IDistributedCache）；可替换为内存版实现。</code></pre>
+
+  <h2 id="s233"><span class="sec-no">23.3</span>会话中间件</h2>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "SessionMiddleware 一次请求的工作流",
+      "svg": "<svg viewBox='0 0 900 330' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='mw'><rect class='node-box node-accent' x='30' y='130' width='200' height='90' rx='12' fill='#fff6f2'/><text class='node-label' x='130' y='165' text-anchor='middle'>SessionMiddleware</text><text class='node-sub' x='130' y='190' text-anchor='middle'>UseSession()</text></g><g data-id='ck'><rect class='node-box' x='290' y='130' width='170' height='90' rx='12'/><text class='node-label' x='375' y='160' text-anchor='middle'>读取 Cookie</text><text class='node-sub' x='375' y='185' text-anchor='middle'>.AspNetCore.Session = Id</text></g><g data-id='load'><rect class='node-box' x='510' y='130' width='170' height='90' rx='12'/><text class='node-label' x='595' y='160' text-anchor='middle'>惰性 Load</text><text class='node-sub' x='595' y='185' text-anchor='middle'>ISessionStore.Create → 会话对象挂到 SessionFeature</text></g><g data-id='next'><rect class='node-box' x='730' y='130' width='150' height='90' rx='12'/><text class='node-label' x='805' y='160' text-anchor='middle'>next() 执行</text><text class='node-sub' x='805' y='185' text-anchor='middle'>业务读写 Session</text></g><g data-id='save'><rect class='node-box' x='510' y='260' width='170' height='60' rx='12'/><text class='node-label' x='595' y='288' text-anchor='middle'>OnStarting 批量写回缓存</text></g><g data-id='setck'><rect class='node-box' x='290' y='260' width='170' height='60' rx='12'/><text class='node-label' x='375' y='288' text-anchor='middle'>新会话 Set-Cookie</text></g><path data-id='f1' class='flow' d='M230,175 H290' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M460,175 H510' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M680,175 H730' marker-end='url(#ar-g)'/><path data-id='bk' class='flow' d='M730,200 H595' marker-end='url(#ar-g)'/><path data-id='bk2' class='flow' d='M510,288 H375' marker-end='url(#ar-g)'/><path data-id='bk3' class='flow' d='M290,288 H130' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 读 Cookie", "d": "中间件从请求 Cookie 中取会话 Id。没有 Cookie = 新会话。", "lit": ["mw", "ck"], "hot": ["f1"] },
+        { "t": "② 准备会话对象", "d": "通过 ISessionStore 创建 DistributedSession（此时数据还没加载），挂到 SessionFeature 供 HttpContext.Session 使用。", "lit": ["ck", "load"], "hot": ["f2"] },
+        { "t": "③ 惰性加载", "d": "业务代码第一次访问 ctx.Session 属性时才触发 LoadAsync——缓存里没有（或已过期）就得到空会话。", "lit": ["load", "next"], "hot": ["f3"] },
+        { "t": "④ 业务读写", "d": "Set/Get/Remove 修改的是内存副本；IsAvailable 表示加载成功。", "lit": ["next"], "hot": [] },
+        { "t": "⑤ 批量写回", "d": "响应开始（OnStarting）时，把修改过的数据整体加密、写回 IDistributedCache，并刷新 IdleTimeout。", "lit": ["save"], "hot": ["bk"] },
+        { "t": "⑥ 下发 Cookie", "d": "新会话在响应头加 Set-Cookie；已有会话则不重发。", "lit": ["setck"], "hot": ["bk2", "bk3"] }
+      ]
+    }
+    </script>
+  </div>
+  <div class="callout tip"><span class="cap">实践建议</span>会话适合存“少量、轻量、语境性”数据（购物车、多步表单的中间状态）；用户身份请交给认证（第 27 章）；共享业务数据交给缓存（第 11 章）。多实例部署时必须配置共享 IDistributedCache（Redis），否则每台机器各自为政。</div>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>会话“惰性加载 + 批量写回”意味着什么性能特征？</div><div class="qa-a"><b>参考答案</b>　每请求最多一次缓存往返：首次访问 Session 属性才 Load（整包拉取），修改留在内存字典，响应 OnStarting 时整体加密写回。因此会话适合存少量轻量数据——往会话里塞大对象会放大每请求的网络与序列化开销。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>会话数据的防篡改靠什么？多实例部署必须做什么？</div><div class="qa-a"><b>参考答案</b>　数据完全在服务端（IDistributedCache）且经 Data Protection 加密，浏览器只持有无意义的会话 Id Cookie（HttpOnly）——客户端拿不到也改不了数据。多实例必须共享同一个分布式缓存（Redis），并保证 Data Protection 的应用名与密钥存储一致。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="B">
+    <div class="q-title">✍️ 自测：会话数据被篡改的风险如何防？</div>
+    <label class="q-opt">A. 无法防，都在客户端</label>
+    <label class="q-opt">B. 数据在服务端存储且经 Data Protection 加密，Cookie 只放会话 Id——客户端拿不到也改不了数据</label>
+    <label class="q-opt">C. 靠 HTTPS</label>
+    <div class="q-exp">答案 B。与会话相对的是“Cookie 会话”（把数据直接编码进 Cookie，如认证票据），那才需要签名防篡改。经典 Session 架构里客户端只有一个无意义的 Id。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>HTTPS 从“可选”变“必须”的今天，框架内置了整套迁移策略。第 24 章：HTTPS 重定向与 HSTS。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

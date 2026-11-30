@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 8 章 诊断日志（中） · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch08" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#5b54b8"></span>第 2 篇 · 基础框架</span>
+    <h1><span class="chnum" style="background:#5b54b8">08</span>诊断日志（中）</h1>
+    <p class="lede">本章进入 Microsoft.Extensions.Logging 的统一日志模型：写日志（ILogger）、决定写不写（过滤）、以及“上下文打包”（日志范围）。搞懂三要素模型与过滤规则评估顺序，再复杂的日志配置都能看懂。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P260–305</span><span class="chip">#ILogger</span><span class="chip">#日志过滤</span><span class="chip">#日志范围</span></div>
+  </div>
+
+  <h2 id="s81"><span class="sec-no">8.1</span>统一日志编程模式</h2>
+  <h3>8.1.1 日志输出</h3>
+  <pre><code class="lang-cs">public class OrderService
+{
+    private readonly ILogger&lt;OrderService&gt; _logger;   // 类别 = OrderService
+    public OrderService(ILogger&lt;OrderService&gt; logger) =&gt; _logger = logger;
+
+    public void Submit(Order order)
+    {
+        _logger.LogInformation("订单 {OrderId} 已提交，金额 {Amount}", order.Id, order.Amount);
+        try { /* ... */ }
+        catch (Exception ex) { _logger.LogError(ex, "订单 {OrderId} 提交失败", order.Id); }
+    }
+}</code></pre>
+  <ul class="face">
+    <li>级别扩展方法：LogTrace / LogDebug / LogInformation / LogWarning / LogError / LogCritical。</li>
+    <li>消息模板用 <b>{占位符}</b> 而非字符串插值——结构化日志系统（Seq、ELK）可按字段检索。</li>
+    <li>第一个参数是异常对象（如上），第二个才是模板。</li>
+  </ul>
+  <h3>8.1.2 日志过滤</h3>
+  <pre><code class="lang-json">// appsettings.json 中的 Logging 节 —— 会被框架自动加载为过滤规则
+{
+  "Logging": {
+    "LogLevel": {                    // 全局默认
+      "Default": "Information",
+      "Microsoft": "Warning",        // 前缀类别覆盖
+      "Microsoft.Hosting.Lifetime": "Information"
+    },
+    "Console": {                     // 针对 Provider 的规则
+      "LogLevel": { "Default": "Information" },
+      "FormatterName": "json"
+    }
+  }
+}</code></pre>
+  <h3>8.1.3 日志范围</h3>
+  <pre><code class="lang-cs">using (logger.BeginScope(new Dictionary&lt;string, object&gt;
+    { ["OrderId"] = order.Id }))
+{
+    logger.LogInformation("开始扣减库存");
+    // 范围内所有日志自动携带 OrderId —— 适合一次业务调用链的上下文
+}</code></pre>
+  <h3>8.1.4 LoggerMessage</h3>
+  <pre><code class="lang-cs">public static partial class Log
+{
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information,
+        Message = "订单 {OrderId} 已提交")]
+    public static partial void OrderSubmitted(this ILogger logger, string orderId);
+}
+// 使用：Log.OrderSubmitted(logger, orderId);  —— 编译期生成高性能实现，无装箱</code></pre>
+  <p>LoggerMessage.Define / [LoggerMessage] 源生成器把“模板+参数”编译成缓存委托，是高频路径日志的最佳实践。</p>
+
+  <h2 id="s82"><span class="sec-no">8.2</span>日志模型详解</h2>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "日志模型三要素：Logger → Provider → 目标",
+      "svg": "<svg viewBox='0 0 900 330' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='factory'><rect class='node-box' x='40' y='130' width='210' height='80' rx='12'/><text class='node-label' x='145' y='160' text-anchor='middle'>ILoggerFactory</text><text class='node-sub' x='145' y='182' text-anchor='middle'>聚合 Provider + 过滤规则</text></g><g data-id='logger'><rect class='node-box node-accent' x='300' y='130' width='200' height='80' rx='12' fill='#fff6f2'/><text class='node-label' x='400' y='160' text-anchor='middle'>ILogger（类别）</text><text class='node-sub' x='400' y='182' text-anchor='middle'>CreateLogger(category)</text></g><g data-id='p1'><rect class='node-box' x='560' y='30' width='160' height='66' rx='12'/><text class='node-label' x='640' y='60' text-anchor='middle'>ConsoleLogger</text><text class='node-sub' x='640' y='82' text-anchor='middle'>Provider: Console</text></g><g data-id='p2'><rect class='node-box' x='560' y='140' width='160' height='66' rx='12'/><text class='node-label' x='640' y='170' text-anchor='middle'>DebugLogger</text><text class='node-sub' x='640' y='192' text-anchor='middle'>Provider: Debug</text></g><g data-id='p3'><rect class='node-box' x='560' y='250' width='160' height='66' rx='12'/><text class='node-label' x='640' y='280' text-anchor='middle'>EventSourceLogger</text><text class='node-sub' x='640' y='302' text-anchor='middle'>Provider: EventSource</text></g><g data-id='f'><rect class='node-box' x='300' y='260' width='200' height='56' rx='12'/><text class='node-label' x='400' y='286' text-anchor='middle'>过滤规则 Filter</text><text class='node-sub' x='400' y='304' text-anchor='middle'>类别 × 级别 × Provider</text></g><path data-id='f1' class='flow' d='M250,170 H300' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M500,150 H560,V63' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M500,170 H560' marker-end='url(#ar-g)'/><path data-id='f4' class='flow' d='M500,190 H560,V283' marker-end='url(#ar-g)'/><path data-id='f5' class='flow' d='M400,240 V130' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 工厂", "d": "ILoggerFactory 管理所有注册的 ILoggerProvider，并根据过滤规则（LoggerFilter）创建带判断能力的 Logger。", "lit": ["factory"], "hot": [] },
+        { "t": "② 类别 Logger", "d": "<code>CreateLogger(\"OrderService\")</code> 返回的 Logger 携带“类别名”。<code>ILogger&lt;T&gt;</code> 用类型全名作类别——日志按类归属。", "lit": ["factory", "logger"], "hot": ["f1"] },
+        { "t": "③ 广播给 Provider", "d": "一次 Log 调用会遍历所有 LoggerProvider（LoggerFilter 内部为“每个类别 × 每个 Provider”生成一份过滤判断）。", "lit": ["logger", "p1", "p2", "p3"], "hot": ["f2", "f3", "f4"] },
+        { "t": "④ 过滤规则", "d": "评估顺序：<b>Provider 特定规则 → 类别前缀规则 → Default 规则 → Provider 默认 → 全局 Default</b>，命中即停止（前缀最长者胜出）。", "lit": ["f", "logger"], "hot": ["f5"] },
+        { "t": "⑤ 输出", "d": "每个 Provider 各自把结构化 LogMessage 渲染成自己的格式（Console 文本/JSON、Debug 字符串…），互不干扰。", "lit": ["p1", "p2", "p3"], "hot": [] }
+      ]
+    }
+    </script>
+  </div>
+
+  <h3>8.2.2–8.2.5 核心接口</h3>
+  <pre><code class="lang-cs">public interface ILogger
+{
+    void Log&lt;TState&gt;(LogLevel logLevel, EventId eventId, TState state,
+        Exception? exception, Func&lt;TState, Exception?, string&gt; formatter);
+    bool IsEnabled(LogLevel logLevel);
+    IDisposable BeginScope&lt;TState&gt;(TState state);
+}
+public interface ILoggerProvider : IDisposable
+{
+    ILogger CreateLogger(string categoryName);
+}
+public interface ILoggerFactory : IDisposable
+{
+    ILogger CreateLogger(string categoryName);
+    void AddProvider(ILoggerProvider provider);
+}</code></pre>
+
+  <h2 id="s83"><span class="sec-no">8.3</span>日志范围</h2>
+  <h3>8.3.1 调用链跟踪</h3>
+  <p>范围形成<b>栈</b>：BeginScope 压栈、Dispose 弹栈。ConsoleLogger 默认输出缩进层级（IncludeScopes=true），JSON Formatter 会把整个范围栈写入 Scope 字段——这就是“调用链”视角。</p>
+  <h3>8.3.2 服务范围堆栈</h3>
+  <p>框架自动创建的范围：请求开始时 Hosting 层会 BeginScope “HTTP 请求 Id”，因此请求内所有日志天然携带请求上下文（配合 CorrelationId 实现跨服务串联）。</p>
+  <h3>8.3.3 Activity 的应用</h3>
+  <p>日志范围与 <code>Activity</code>（第 7 章的活动跟踪）联动：Activity.Current 的 Tags/Baggage 会作为状态进入日志；中间件管道中每个请求都包装在一个 Activity 中。</p>
+
+  <h2 id="s84"><span class="sec-no">8.4</span>依赖注入</h2>
+  <h3>8.4.1 核心服务</h3>
+  <pre><code class="lang-cs">builder.Logging.ClearProviders()          // 移除默认注册
+       .AddConsole()                       // 注册 ConsoleProvider
+       .AddDebug()                         // 注册 DebugProvider
+       .SetMinimumLevel(LogLevel.Warning); // 兜底级别</code></pre>
+  <h3>8.4.2 配置</h3>
+  <p><code>builder.Logging.AddConfiguration(config.GetSection("Logging"))</code>（默认宿主已做）——把 Logging 节变成过滤规则的数据源。</p>
+  <h3>8.4.3 日志过滤规则</h3>
+  <pre><code class="lang-cs">builder.Logging.AddFilter("MyApp.OrderService", LogLevel.Trace)   // 代码级规则
+               .AddFilter&lt;ConsoleLoggerProvider&gt;("MyApp", LogLevel.Warning); // Provider 级</code></pre>
+  <div class="callout key"><span class="cap">关键结论</span>过滤规则的本质是一个 <code>Func&lt;string, string?, LogLevel&gt;</code> 集合的评估器（LoggerFilterConfigureOptions）。“类别前缀 + Provider 名”双维度匹配，配置与代码注册的规则合并后按优先级评估。</div>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>日志过滤规则的评估优先级是怎样的？</div><div class="qa-a"><b>参考答案</b>　按“Provider 特定规则 → 类别前缀规则（最长前缀胜出）→ Default 规则 → Provider 默认级别 → 全局 Default”的顺序评估，命中即停止。配置文件里的 Logging 节与 AddFilter 注册的代码规则会合并进同一个评估器。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>结构化日志为什么要用消息模板 {OrderId} 而不是字符串插值？</div><div class="qa-a"><b>参考答案</b>　模板让“消息格式”与“参数值”分离：LoggerMessage 的 State 里保留字段名-值对，Seq/ELK 等结构化日志后端可以按字段检索、聚合（例如按 OrderId 查一条订单的全部日志）；插值在记录前就拼成了纯文本，信息不可再利用。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>日志范围（BeginScope）是什么？跨服务调用如何用它串联日志？</div><div class="qa-a"><b>参考答案</b>　BeginScope 把一组上下文（如 OrderId、RequestId）压入当前逻辑流的范围栈，范围内每条日志自动携带这些键值，形成“调用链”视角。跨服务场景配合 Activity/CorrelationId：请求进入时生成 Id 并在服务间传递（Header），每端 BeginScope 记录同一个 Id。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="A">
+    <div class="q-title">✍️ 自测：appsettings.json 中同时存在 Default=Information、Microsoft=Warning，Microsoft.AspNetCore.Hosting 类别日志的级别是？</div>
+    <label class="q-opt">A. Warning（前缀匹配，最长前缀规则胜出）</label>
+    <label class="q-opt">B. Information（Default 兜底）</label>
+    <label class="q-opt">C. 报错：规则冲突</label>
+    <div class="q-exp">答案 A。过滤按“类别前缀最长匹配”评估，Microsoft.AspNetCore.Hosting 命中 "Microsoft" 前缀规则（Warning）。想让宿主日志更详细，正是默认配置里加 "Microsoft.Hosting.Lifetime": "Information" 的原因。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>模型清晰了，但日志最终写到哪？第 9 章拆解四个内置 Provider：Console、Debug、TraceSource 与 EventSource。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>附录：C# 1→14 特性速查总表</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ch22">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+<article>
+  <div class="chapter-head">
+    <div class="part">第七部分 · 实践与附录</div>
+    <h1>附录：C# 1→14 特性速查总表</h1>
+    <div class="meta">按版本列出全部重要特性 · 主题列给出本指南对应章节</div>
+  </div>
+
+  <h2 id="byversion">按版本</h2>
+  <table>
+    <tr><th style="width:10%">版本</th><th style="width:55%">特性</th><th>详见</th></tr>
+    <tr><td><b>C# 1.0</b></td><td>类/接口/继承、属性、事件、委托、数组、异常、GC、装箱</td><td><a href="ch02.html">ch02</a> <a href="ch06.html">ch06</a></td></tr>
+    <tr><td><b>C# 2.0</b></td><td>泛型与约束、Nullable&lt;T&gt;、匿名方法（闭包）、yield 迭代器、分部类、静态类、协变委托、固定大小缓冲</td><td><a href="ch03.html">ch03</a> <a href="ch04.html">ch04</a> <a href="ch06.html">ch06</a> <a href="ch07.html">ch07</a></td></tr>
+    <tr><td><b>C# 3.0</b></td><td>lambda、扩展方法、LINQ（查询表达式）、自动属性、对象/集合初始化器、匿名类型、部分方法、表达式树</td><td><a href="ch06.html">ch06</a> <a href="ch07.html">ch07</a> <a href="ch08.html">ch08</a> <a href="ch17.html">ch17</a></td></tr>
+    <tr><td><b>C# 4.0</b></td><td>dynamic + DLR、命名/可选实参、泛型协变逆变（out/in）、COM 互操作简化</td><td><a href="ch03.html">ch03</a> <a href="ch09.html">ch09</a> <a href="ch12.html">ch12</a></td></tr>
+    <tr><td><b>C# 5.0</b></td><td>async/await、调用方信息特性（CallerMemberName 等）</td><td><a href="ch10.html">ch10</a> <a href="ch11.html">ch11</a> <a href="ch12.html">ch12</a></td></tr>
+    <tr><td><b>C# 6.0</b></td><td>内插字符串、nameof、空条件 ?./??、表达式体成员、自动属性初始化、using static、异常筛选器、索引初始化器</td><td><a href="ch04.html">ch04</a> <a href="ch12.html">ch12</a></td></tr>
+    <tr><td><b>C# 7.0</b></td><td>模式匹配（is/switch）、元组与解构、out 变量、局部函数、ref return/ref local、数字字面量分隔符</td><td><a href="ch05.html">ch05</a> <a href="ch13.html">ch13</a> <a href="ch14.html">ch14</a></td></tr>
+    <tr><td><b>C# 7.1–7.3</b></td><td>default 字面量、元组相等比较、readonly struct / ref struct / in 参数、栈分配数组</td><td><a href="ch02.html">ch02</a> <a href="ch14.html">ch14</a></td></tr>
+    <tr><td><b>C# 8.0</b></td><td>可空引用类型、switch 表达式、异步流（IAsyncEnumerable / await foreach）、默认接口方法、索引与范围（^ ..）、using 声明、??=、静态局部函数</td><td><a href="ch04.html">ch04</a> <a href="ch07.html">ch07</a> <a href="ch17.html">ch17</a> <a href="ch19.html">ch19</a> <a href="ch12.html">ch12</a> <a href="ch13.html">ch13</a></td></tr>
+    <tr><td><b>C# 9.0</b></td><td>record、init、顶级语句、目标类型 new、协变返回类型、模式增强（and/or/关系模式）、lambda 静态匿名函数</td><td><a href="ch05.html">ch05</a> <a href="ch15.html">ch15</a> <a href="ch13.html">ch13</a> <a href="ch19.html">ch19</a></td></tr>
+    <tr><td><b>C# 10</b></td><td>record struct / readonly record struct、全局 using、文件范围命名空间、lambda 自然类型/返回类型、内插字符串常量化、扩展属性模式、sealed ToString</td><td><a href="ch05.html">ch05</a> <a href="ch15.html">ch15</a> <a href="ch06.html">ch06</a> <a href="ch13.html">ch13</a></td></tr>
+    <tr><td><b>C# 11</b></td><td>泛型数学（静态抽象接口成员、INumber&lt;T&gt;）、required、原始字符串字面量、列表模式与切片模式、UTF-8 字符串、file 局部类型、泛型特性、checked 运算符</td><td><a href="ch03.html">ch03</a> <a href="ch04.html">ch04</a> <a href="ch12.html">ch12</a> <a href="ch13.html">ch13</a> <a href="ch18.html">ch18</a> <a href="ch19.html">ch19</a></td></tr>
+    <tr><td><b>C# 12</b></td><td>主构造函数（类/结构）、集合表达式 [.. ..]、任意类型别名 using、内联数组、lambda 可选参数、拦截器（试验）</td><td><a href="ch16.html">ch16</a> <a href="ch05.html">ch05</a> <a href="ch18.html">ch18</a> <a href="ch19.html">ch19</a></td></tr>
+    <tr><td><b>C# 13</b></td><td>params Collections、System.Threading.Lock、partial 属性/索引器、\e 转义、重载解析优先级（OverloadResolutionPriority）、允许 ref/unsafe 在迭代器与 async 中（受限）</td><td><a href="ch14.html">ch14</a> <a href="ch19.html">ch19</a> <a href="ch18.html">ch18</a></td></tr>
+    <tr><td><b>C# 14</b></td><td>extension 成员（扩展属性/静态成员）、field 关键字、空条件赋值、nameof 未绑定泛型、一等 Span 转换、lambda 参数修饰符、用户自定义复合赋值、partial 事件与构造函数</td><td><a href="ch17.html">ch17</a> <a href="ch04.html">ch04</a> <a href="ch12.html">ch12</a> <a href="ch14.html">ch14</a> <a href="ch18.html">ch18</a> <a href="ch19.html">ch19</a></td></tr>
+  </table>
+
+  <h2 id="bytopic">按主题（找"现代写法"用这张）</h2>
+  <table>
+    <tr><th style="width:20%">主题</th><th>一句话结论（2026）</th><th>详见</th></tr>
+    <tr><td>程序形态</td><td>顶级语句 + 文件范围命名空间 + 全局 using；csproj 全开现代开关</td><td><a href="ch15.html">ch15</a></td></tr>
+    <tr><td>构造与初始化</td><td>主构造函数 + required/init 契约；DI 单构造函数</td><td><a href="ch16.html">ch16</a> <a href="ch04.html">ch04</a></td></tr>
+    <tr><td>扩展机制</td><td>扩展方法为主；接口演进用默认接口方法；"属性体验"用 extension 成员</td><td><a href="ch17.html">ch17</a></td></tr>
+    <tr><td>元编程</td><td>源生成器替代运行时反射；partial 是生成器的官方接口</td><td><a href="ch18.html">ch18</a></td></tr>
+    <tr><td>集合</td><td>泛型容器 + 集合表达式；IQueryable 到底；不可变场景 ImmutableDictionary</td><td><a href="ch03.html">ch03</a> <a href="ch08.html">ch08</a></td></tr>
+    <tr><td>空值</td><td>Nullable enable + required；is null；消灭 !</td><td><a href="ch04.html">ch04</a></td></tr>
+    <tr><td>数据建模</td><td>record / readonly record struct / init</td><td><a href="ch05.html">ch05</a></td></tr>
+    <tr><td>回调与事件</td><td>Func/Action/EventHandler&lt;T&gt;；注意闭包捕获</td><td><a href="ch06.html">ch06</a></td></tr>
+    <tr><td>查询</td><td>LINQ 方法语法为主；延迟执行要管理物化点</td><td><a href="ch07.html">ch07</a> <a href="ch08.html">ch08</a></td></tr>
+    <tr><td>异步</td><td>TAP 全链路；ct 传递；WhenAll/Channel 编排</td><td><a href="ch10.html">ch10</a></td></tr>
+    <tr><td>互操作/反射</td><td>少用 dynamic；源生成器/缓存委托替代反射</td><td><a href="ch09.html">ch09</a> <a href="ch18.html">ch18</a></td></tr>
+    <tr><td>类型判别</td><td>模式匹配 switch 表达式；record 层级 + 穷尽检查</td><td><a href="ch13.html">ch13</a></td></tr>
+    <tr><td>性能</td><td>先测量；热点用 Span/池化；AOT 友好写法</td><td><a href="ch14.html">ch14</a> <a href="ch19.html">ch19</a></td></tr>
+    <tr><td>并发</td><td>System.Threading.Lock；Channel；无共享可变状态</td><td><a href="ch10.html">ch10</a> <a href="ch19.html">ch19</a></td></tr>
+  </table>
+
+  <h2 id="bookmap">与原书的对照（终版）</h2>
+  <p>本指南覆盖了原书 15 章的全部主题（对照表见 <a href="ch00.html">导读</a>），并在以下方面<b>超出原书</b>：C# 8 落地后的 NRT 完整实践（ch04）、record 家族（ch05）、模式匹配 9–11 增量（ch13）、Span 生态与 .NET 9/10 收编（ch14）、以及 C# 8–14 逐版细化的专题章（<a href="ch15.html">ch15</a>–<a href="ch19.html">ch19</a>，全景索引见 <a href="ch20.html">ch20</a>）。原书仍有价值的三块独有内容值得回读：<b>闭包捕获的逐字节验证</b>（第 5 章）、<b>迭代器状态机的完整反编译</b>（第 6 章）、<b>async 状态机的完整剖析</b>（第 14 章）——本指南的 ch06/ch07/ch11 给了图解入口，原书给了全量细节。</p>
+
+  <div class="callout note">
+    <div class="co-title">📌 延伸阅读（官方一手资料）</div>
+    <p>Microsoft Learn 的《C# 语言参考》与《C# 的新增功能》页（learn.microsoft.com/dotnet/csharp/）；C# 语言设计提案仓库（dotnet/csharplang）；SharpLab 在线反编译验证。遇到新特性存疑时，<b>提案文档（proposals）是最准确的信息源</b>——它会讲清每个设计的动机与被拒绝的备选方案，这正是"特性取舍"的原始记录。</p>
+  </div>
+</article>
+</main>
+<script src="quizzes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

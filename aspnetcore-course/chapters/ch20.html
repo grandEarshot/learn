@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 20 章 路由 · ASP.NET Core 6 框架揭秘</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-page="chapter" data-chapter="ch20" data-base="..">
+<header class="topbar">
+  <button class="menu-btn" aria-label="打开目录">☰</button>
+  <a class="brand" href="#"><span class="brand-logo">6</span>框架揭秘</a>
+  <div class="spacer"></div><span class="crumb-path"></span>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar"></aside>
+<main class="content">
+  <nav class="crumbs"></nav>
+
+  <div class="chapter-hero">
+    <span class="part-tag"><span class="part-dot" style="background:#c2402a"></span>第 5 篇 · 中间件</span>
+    <h1><span class="chnum" style="background:#c2402a">20</span>路由</h1>
+    <p class="lede">ASP.NET Core 6 的路由已经进化为“终结点路由”：注册的不是“路径”，而是携带元数据的<b>终结点（Endpoint）</b>。Minimal API、MVC、gRPC、健康检查全部共用这一套体系。本章拆解路由映射（模板/参数/约束/主机绑定）、路由分发（两个中间件的配合）与路由约束机制。</p>
+    <div class="hero-meta"><span class="chip">📖 原书 P708–752</span><span class="chip">#Endpoint Routing</span><span class="chip">#RoutePattern</span><span class="chip">#IRouteConstraint</span></div>
+  </div>
+
+  <h2 id="s201"><span class="sec-no">20.1</span>路由映射</h2>
+  <h3>20.1.1 注册终结点</h3>
+  <pre><code class="lang-cs">app.MapGet("/hello/{name}", (string name) =&gt; $"Hello, {name}");
+// MapGet 内部：创建 RouteEndpoint{
+//   RoutePattern = "/hello/{name}",
+//   RequestDelegate = 编译后的 handler 包装,
+//   Metadata = [HttpMethodMetadata("GET")]
+// }</code></pre>
+  <h3>20.1.2–20.1.5 模板语法一览</h3>
+  <table style="width:100%">
+    <tr><th>模板</th><th>匹配</th><th>说明</th></tr>
+    <tr><td><code>/user/{id:int}</code></td><td>/user/123</td><td>内联约束（int/bool/guid/alpha/min/max/length/regex…）</td></tr>
+    <tr><td><code>/page/{no:int?}</code></td><td>/page 与 /page/5</td><td>可缺省参数（handler 参数用 int? 接收）</td></tr>
+    <tr><td><code>/files/{**path}</code></td><td>/files/a/b/c.txt</td><td>catch-all：吞掉剩余全部段（含“/”）</td></tr>
+    <tr><td><code>/blog/{slug?}</code></td><td>/blog 与 /blog/abc</td><td>?</td></tr>
+    <tr><td><code>/v{version:int}</code></td><td>/v2</td><td>参数可嵌在字面量中间</td></tr>
+    <tr><td><code>{domain:localhost}</code> + 主机绑定</td><td>—</td><td>RequireHost("api.example.com")：按 Host 头区分路由</td></tr>
+  </table>
+  <h3>20.1.6 更自由的定义方式</h3>
+  <pre><code class="lang-cs">app.Map("/anything", pattern: "custom/{id}");    // 自定义模板 + 自定义处理分支
+app.MapControllers();                             // MVC：特性路由 + 约定路由
+app.MapRazorPages();                              // Pages
+app.MapGrpcService&lt;T&gt;();                          // gRPC
+app.MapHealthChecks("/health");                   // 健康检查（第 30 章）</code></pre>
+
+  <h2 id="s202"><span class="sec-no">20.2</span>路由分发</h2>
+  <div class="stepper">
+    <script type="application/json" class="st-scene">
+    {
+      "title": "终结点路由的两个中间件",
+      "svg": "<svg viewBox='0 0 900 330' xmlns='http://www.w3.org/2000/svg'><defs><marker id='ar-g' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='rgba(34,28,23,.4)'/></marker><marker id='ar-hot' markerWidth='9' markerHeight='9' refX='7' refY='4.5' orient='auto'><path d='M0,0 L9,4.5 L0,9 Z' fill='#c2402a'/></marker></defs><g data-id='req'><rect class='node-box' x='30' y='140' width='140' height='60' rx='12'/><text class='node-label' x='100' y='168' text-anchor='middle'>请求进入</text></g><g data-id='m1'><rect class='node-box node-accent' x='230' y='130' width='200' height='80' rx='12' fill='#fff6f2'/><text class='node-label' x='330' y='160' text-anchor='middle'>EndpointRoutingMiddleware</text><text class='node-sub' x='330' y='185' text-anchor='middle'>匹配 → 写入 HttpContext</text></g><g data-id='m2'><rect class='node-box' x='490' y='130' width='180' height='80' rx='12'/><text class='node-label' x='580' y='160' text-anchor='middle'>EndpointMiddleware</text><text class='node-sub' x='580' y='185' text-anchor='middle'>执行匹配到的终结点</text></g><g data-id='mw'><rect class='node-box' x='720' y='130' width='150' height='80' rx='12'/><text class='node-label' x='795' y='160' text-anchor='middle'>业务中间件</text><text class='node-sub' x='795' y='185' text-anchor='middle'>可读取 Endpoint 元数据</text></g><g data-id='ep'><rect class='node-box' x='490' y='250' width='180' height='60' rx='12'/><text class='node-label' x='580' y='278' text-anchor='middle'>RouteEndpoint</text></g><g data-id='ds'><rect class='node-box' x='230' y='250' width='200' height='60' rx='12'/><text class='node-label' x='330' y='278' text-anchor='middle'>EndpointDataSource</text></g><path data-id='f1' class='flow' d='M170,170 H230' marker-end='url(#ar-g)'/><path data-id='f2' class='flow' d='M430,170 H490' marker-end='url(#ar-g)'/><path data-id='f3' class='flow' d='M670,170 H720' marker-end='url(#ar-g)'/><path data-id='f4' class='flow' d='M330,210 V250' marker-end='url(#ar-g)'/><path data-id='f5' class='flow' d='M430,280 H490' marker-end='url(#ar-g)'/></svg>",
+      "steps": [
+        { "t": "① 匹配中间件", "d": "UseRouting 注册的 EndpointRoutingMiddleware：按 RoutePattern/约束/HTTP 方法在 EndpointDataSource 中<b>选出唯一最优终结点</b>，存入 HttpContext.SetEndpoint。", "lit": ["req", "m1", "ds"], "hot": ["f1", "f4"] },
+        { "t": "② 业务中间件", "d": "匹配与执行之间可以插入任意中间件——它们能拿到 Endpoint 及其元数据（如 [Authorize] 特性）做决策（认证、CORS 都在此处生效）。", "lit": ["m1", "mw"], "hot": ["f3"] },
+        { "t": "③ 执行中间件", "d": "UseEndpoints 注册的 EndpointMiddleware：读取匹配结果，调用终结点的 RequestDelegate。", "lit": ["m2", "ep"], "hot": ["f2"] },
+        { "t": "④ 无人匹配", "d": "匹配失败时 Endpoint 为空，EndpointMiddleware 放行——管道尾部由框架返回 404。", "lit": ["m2"], "hot": [] },
+        { "t": "⑤ 数据源", "d": "EndpointDataSource 聚合所有 MapXxx 注册的终结点；CompositeEndpointDataSource 支持动态增删（热重载场景）。", "lit": ["ds", "ep"], "hot": ["f5"] }
+      ]
+    }
+    </script>
+  </div>
+  <h3>20.2.5 Minimal API 作为终结点</h3>
+  <p>MapGet 的 handler 会被 <code>RequestDelegateFactory</code> 编译成 RequestDelegate：参数从路由值/查询串/头部/容器/DI 按类型与特性自动绑定，返回值自动序列化为 JSON 或写入响应。这就是“零配置”的幕后机制。</p>
+
+  <h2 id="s203"><span class="sec-no">20.3</span>路由约束</h2>
+  <h3>20.3.1 预定义 IRouteConstraint</h3>
+  <pre><code class="lang-cs">// 约束本质：实现 IRouteConstraint 的对象，接受 (HttpContext, routeValue) 返回 bool
+builder.Services.Configure&lt;RouteOptions&gt;(o =&gt; o.ConstraintMap["even"] = typeof(EvenRouteConstraint));
+app.MapGet("/even/{n:even}", (int n) =&gt; $"{n} 是偶数");   // 自定义内联约束</code></pre>
+  <h3>20.3.2 IInlineConstraintResolver</h3>
+  <p>模板字符串里的 <code>{id:int}</code> 由 InlineConstraintResolver 解析为约束实例——名字对应 ConstraintMap 的注册表，因此“新约束”只需注册映射即可用内联语法。</p>
+  <h3>20.3.3 自定义约束</h3>
+  <pre><code class="lang-cs">public class EvenRouteConstraint : IRouteConstraint
+{
+    public bool Match(HttpContext? ctx, IRouter? r, string key, RouteValueDictionary values,
+        RouteDirection dir) =&gt; int.TryParse(values[key]?.ToString(), out var n) &amp;&amp; n % 2 == 0;
+}</code></pre>
+
+  <h2 id="qa"><span class="sec-no">Q&amp;A</span>课后问答题</h2>
+  <div class="qa-list">
+    <div class="qa-item"><div class="qa-q"><b>Q1</b>终结点路由把“匹配”与“执行”拆成两个中间件，这个设计带来了什么能力？</div><div class="qa-a"><b>参考答案</b>　匹配完成后、执行之前的空档，管道中可以插入任意能读取终结点元数据的横切中间件——认证（构建 User）、授权（读 [Authorize] 元数据）、CORS（读 ICorsMetadata）都依赖这个位置。没有这个拆分，这些功能只能各自做路由匹配或退化到全局过滤。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q2</b>{id:int?} 与 {**path} 的语义差别是什么？如何注册一个可用内联语法的自定义约束？</div><div class="qa-a"><b>参考答案</b>　前者是可缺省参数（匹配 /page 与 /page/5，参数 int? 接收）；后者是 catch-all，吞掉剩余全部段（含斜杠）。自定义约束实现 IRouteConstraint 后在 RouteOptions.ConstraintMap 注册名字，即可用 {n:even} 这样的内联语法。</div></div>
+    <div class="qa-item"><div class="qa-q"><b>Q3</b>认证/授权/CORS 中间件为什么必须“夹”在 UseRouting 与终结点执行之间？</div><div class="qa-a"><b>参考答案</b>　因为它们的工作对象是“匹配到的终结点及其元数据”：授权要读终结点上的 [Authorize]，CORS 要读 RequireCors 注册的策略。放在 UseRouting 之前匹配还没发生，放在执行之后请求已经处理完——位置即语义。</div></div>
+    <div class="qa-hint">💡 建议先自己作答，再点击展开参考答案对照。</div>
+  </div>
+
+  <div class="quiz" data-answer="B">
+    <div class="q-title">✍️ 自测：认证中间件为什么必须放在 UseRouting 与 UseEndpoints（或 MapXxx）之间？</div>
+    <label class="q-opt">A. 无所谓，放哪都行</label>
+    <label class="q-opt">B. 授权策略挂在终结点元数据上，只有路由匹配完成后中间件才能看到目标终结点的 [Authorize] 要求</label>
+    <label class="q-opt">C. 为了性能</label>
+    <div class="q-exp">答案 B。终结点路由把“匹配”与“执行”拆开，中间的空档正是“基于终结点元数据”做横切处理的窗口——认证（第 27 章）、授权（第 28 章）、CORS（第 29 章）全部依赖这个位置。</div>
+  </div>
+
+  <div class="callout warn"><span class="cap">下一章预告</span>路由把请求送到了终点，但如果终点炸了呢？第 21 章：异常处理的三层体系。</div>
+
+  <div class="pager"></div>
+</main>
+</div>
+<script src="../assets/data/toc.js"></script>
+<script src="../assets/js/highlight.js"></script>
+<script src="../assets/js/stepper.js"></script>
+<script src="../assets/js/nav.js"></script>
+</body>
+</html>

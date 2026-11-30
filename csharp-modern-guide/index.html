@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>深入解析 C# · 现代重编版 —— 在线阅读指南</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="index">
+<nav id="sidebar"></nav>
+<div id="progress"><div class="bar"></div></div>
+<main>
+  <div class="landing">
+    <div class="hero">
+      <div class="kicker">C# IN DEPTH · 4TH EDITION · 现代重编</div>
+      <h1>深入解析 C#<br>现代重编在线阅读指南</h1>
+      <p>以《深入解析 C#（第4版）》的知识点地图为骨架的<b>原创学习指南</b>：全部讲解重写为更易读的版本，
+      并补齐原书没有的 C# 8 → 14 / .NET 10 现代特性，回答两个关键问题——<b>特性为什么这样演变</b>，以及<b>今天的 C# 应该怎么写</b>。</p>
+    </div>
+
+    <div class="timeline-strip">
+      <span class="chip"><b>C# 1.0</b> 2002 · 托管代码的起点</span>
+      <span class="chip"><b>2.0</b> 2005 · 泛型</span>
+      <span class="chip"><b>3.0</b> 2007 · LINQ &amp; lambda</span>
+      <span class="chip"><b>4.0</b> 2010 · dynamic &amp; 互操作</span>
+      <span class="chip"><b>5.0</b> 2012 · async/await</span>
+      <span class="chip"><b>6.0</b> 2015 · 语法精炼</span>
+      <span class="chip"><b>7.x</b> 2017 · 模式匹配 &amp; 元组</span>
+      <span class="chip"><b>8.0</b> 2019 · 异步流 &amp; NRT</span>
+      <span class="chip"><b>9.0</b> 2020 · record</span>
+      <span class="chip"><b>10</b> 2021 · 全局统一</span>
+      <span class="chip"><b>11</b> 2022 · 泛型数学</span>
+      <span class="chip"><b>12</b> 2023 · 主构造函数</span>
+      <span class="chip"><b>13</b> 2024 · params Collections</span>
+      <span class="chip"><b>14</b> 2025 · extension 成员</span>
+    </div>
+
+    <div class="card-grid" id="chapter-cards"></div>
+
+    <h2>怎么用这份指南</h2>
+    <ul>
+      <li><b>纯静态离线页面</b>：双击 <code>index.html</code>（或目录里的「打开阅读」快捷方式）即可阅读，无需任何服务器或安装；搜索、自测进度、暗色模式全部本地可用。</li>
+      <li><b>只想要"现代 C# 应该怎么写"</b>：直接读 <a href="ch21.html">第 21 章 · 现代写法风格指南</a>，再按需回查前面章节。</li>
+      <li><b>原书读到一半卡住了</b>：在 <a href="ch00.html">导读</a> 里找到原书对应章节，跳到本指南对应主题的"重讲解"。</li>
+      <li><b>想系统学一遍</b>：按顺序读。原书的顺序是"版本驱动"的，本指南改成了"主题驱动"——每个主题从 C# 1 的起源一路讲到最新写法，不会再被版本切换打断。</li>
+      <li>每章末尾配 <b>自测问答题</b>：选择题点选即判分、带解析，简答题点开对照参考答案；做完一章立刻检验，进度自动保存。</li>
+      <li>每章都有 <b>演变时间线、新旧写法对比、取舍分析与"现代写法"结论</b>，代码全部可直接粘贴到 <a href="https://sharplab.io" target="_blank" rel="noopener">SharpLab</a> 或 <a href="https://dotnetfiddle.net" target="_blank" rel="noopener">.NET Fiddle</a> 运行验证。</li>
+    </ul>
+
+    <div class="callout note">
+      <div class="co-title">📌 说明</div>
+      <p>本指南是围绕原书主题<b>独立重写的原创内容</b>，不包含原书的任何文字或代码清单；原书示例代码请从出版方官方渠道获取。想真正读透细节，请购买正版原书对照阅读——本指南负责"讲人话 + 接上 2026 年的现代 C#"。</p>
+    </div>
+  </div>
+  <footer>原创学习指南 · 仅供个人学习使用 · 内容持续更新中</footer>
+</main>
+<script src="app.js"></script>
+<script>
+  // 首页章节卡片
+  const grid = document.getElementById("chapter-cards");
+  let lastPart = null;
+  for (const ch of MANIFEST) {
+    if (ch.part !== lastPart) {
+      grid.insertAdjacentHTML("beforeend", `<div style="grid-column:1/-1;padding:18px 0 0"><span style="font-size:12px;font-weight:700;color:var(--accent);letter-spacing:1.5px;text-transform:uppercase">${ch.part}</span><hr style="border:none;border-top:1px solid var(--border);margin-top:8px"></div>`);
+      lastPart = ch.part;
+    }
+    const href = ch.id === "ch00" ? "index.html" : `${ch.id}.html`;
+    grid.insertAdjacentHTML("beforeend",
+      `<a class="card" href="${href}"><div class="c-part">${ch.part}</div><div class="c-title">${ch.title}</div><div class="c-desc">${ch.desc}</div></a>`);
+  }
+</script>
+</body>
+</html>
